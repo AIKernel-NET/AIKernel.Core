@@ -53,7 +53,8 @@ JA: AIKernel.NET の Kernel Facade およびオーケストレーション層で
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="docs/RELEASE_NOTES.md;docs/README-ja.md" Pack="true" PackagePath="/" />
+    <None Update="docs/RELEASE_NOTES.md" Pack="true" PackagePath="RELEASE_NOTES.md" />
+    <None Update="docs/README-ja.md" Pack="true" PackagePath="README-ja.md" />
     <None Include="../../docs/local-model-registration-0.3.md" Pack="true" PackagePath="docs/" />
     <EmbeddedResource Include="Inference/Shaders/quantized_gemv.spv" />
     <EmbeddedResource Include="Inference/Import/Data/*" LogicalName="AIKernel.Dense.%(Filename)%(Extension)" />

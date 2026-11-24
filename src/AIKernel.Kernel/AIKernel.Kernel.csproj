@@ -9,14 +9,15 @@
       <Pack>True</Pack>
       <PackagePath>assets\</PackagePath>
     </None>
-    <None Include="..\..\README.md">
+    <None Include="docs\README.md">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" />
+    <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" Condition="'$(UseReleasedCore)' != 'true'" />
+    <PackageReference Include="AIKernel.Core" Version="[0.1.4]" Condition="'$(UseReleasedCore)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,12 +39,22 @@
 
 JA: AIKernel.NET の Kernel Facade およびオーケストレーション層です。Core、Provider、Context、Governance、実行フローを統合された IKernel インターフェースで制御します。</Description>
     <Title>AIKernel.Kernel</Title>
-    <PackageVersion>0.3.0</PackageVersion>
+    <LocalLlmVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../build/LocalLlm.version').Trim())</LocalLlmVersion>
+    <PackageVersion>$(LocalLlmVersion)</PackageVersion>
+    <Version>$(PackageVersion)</Version>
+    <AssemblyVersion>0.1.4.0</AssemblyVersion>
+    <FileVersion>$(PackageVersion).0</FileVersion>
+    <InformationalVersion>$(PackageVersion)</InformationalVersion>
+    <PackageValidationBaselineVersion>0.1.4</PackageValidationBaselineVersion>
+    <PackageReleaseNotes>Local model registrations, checkpoint import and bounded weight caching. See RELEASE_NOTES.md.</PackageReleaseNotes>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageIcon>aikernel-logo128x128.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="docs/RELEASE_NOTES.md;docs/README-ja.md" Pack="true" PackagePath="/" />
+    <None Include="../../docs/local-model-registration-0.3.md" Pack="true" PackagePath="docs/" />
     <EmbeddedResource Include="Inference/Shaders/quantized_gemv.spv" />
     <EmbeddedResource Include="Inference/Import/Data/*" LogicalName="AIKernel.Dense.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Inference/Shaders/quantized_gemv_subgroup.spv" />
@@ -52,7 +63,7 @@ JA: AIKernel.NET の Kernel Facade およびオーケストレーション層で
   <!-- Release staging supplies binaries built from the same pinned Core source.
        CPU-only source builds remain possible without an NVIDIA driver or compiler. -->
   <PropertyGroup>
-    <AIKernelRequireCpuAssets Condition="'$(PackageVersion)' == '0.1.4'">true</AIKernelRequireCpuAssets>
+    <AIKernelRequireCpuAssets>true</AIKernelRequireCpuAssets>
   </PropertyGroup>
   <Import Project="../../build/CudaNativePackaging.targets" />
   <ItemGroup Condition="'$(AIKernelCpuNativeRoot)' != ''">
@@ -60,6 +71,7 @@ JA: AIKernel.NET の Kernel Facade およびオーケストレーション層で
     <None Include="$(AIKernelCpuNativeRoot)/linux-x64/libaikernel_cpu_accel.so" Pack="true" PackagePath="runtimes/linux-x64/native/" />
   </ItemGroup>
   <Target Name="ValidateCpuReleaseAssets" BeforeTargets="GenerateNuspec" Condition="'$(AIKernelRequireCpuAssets)' == 'true'">
+    <Error Condition="'$(UseReleasedCore)' != 'true'" Text="Pack Kernel with -p:UseReleasedCore=true to bind the supported public Core package." />
     <Error Condition="!Exists('$(AIKernelCpuNativeRoot)/win-x64/aikernel_cpu_accel.dll')" Text="The release requires the matching Windows VNNI/AMX binary." />
     <Error Condition="!Exists('$(AIKernelCpuNativeRoot)/linux-x64/libaikernel_cpu_accel.so')" Text="The release requires the matching Linux VNNI/AMX binary." />
   </Target>

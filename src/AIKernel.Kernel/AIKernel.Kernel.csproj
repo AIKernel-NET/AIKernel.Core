@@ -43,7 +43,8 @@ JA: AIKernel.NET の Kernel Facade およびオーケストレーション層で
     <PackageVersion>$(LocalLlmVersion)</PackageVersion>
     <Version>$(PackageVersion)</Version>
     <AssemblyVersion>0.1.4.0</AssemblyVersion>
-    <FileVersion>$(PackageVersion).0</FileVersion>
+    <FileVersion>$(PackageVersion)</FileVersion>
+    <FileVersion Condition="$([System.Version]::Parse('$(PackageVersion)').Revision) == -1">$(PackageVersion).0</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <PackageValidationBaselineVersion>0.1.4</PackageValidationBaselineVersion>
     <PackageReleaseNotes>Local model registrations, checkpoint import and bounded weight caching. See RELEASE_NOTES.md.</PackageReleaseNotes>

@@ -2,6 +2,8 @@
   <!-- When developing the repositories together, every project in the graph must use the same contracts. -->
   <PropertyGroup>
     <AIKernelContractSourceRoot Condition="'$(AIKernelContractSourceRoot)' == ''">$(MSBuildThisFileDirectory)../AIKernel.NET/src</AIKernelContractSourceRoot>
+    <!-- The stable Core package resolves the published contracts even in adjacent checkouts. -->
+    <UseAIKernelContractSource Condition="'$(UseAIKernelContractSource)' == '' and '$(MSBuildProjectName)' == 'AIKernel.Core' and '$(FoundationPackageVersion)' != '' and '$(UseLocalPackageVersion)' != 'true'">false</UseAIKernelContractSource>
     <UseAIKernelContractSource Condition="'$(UseAIKernelContractSource)' == '' and Exists('$(AIKernelContractSourceRoot)/AIKernel.Abstractions/AIKernel.Abstractions.csproj')">true</UseAIKernelContractSource>
   </PropertyGroup>
   <ItemGroup Condition="'$(UseAIKernelContractSource)' == 'true'">

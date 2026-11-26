@@ -46,6 +46,8 @@ JA: AIKernel.NET の Core ランタイムエンジンです。決定論的な Kn
 
   <Target Name="ValidateCoreFoundationDependencies" BeforeTargets="GenerateNuspec"
           Condition="'$(PackageVersion)' == '$(FoundationPackageVersion)'">
+    <Error Condition="'$(UseAIKernelContractSource)' == 'true'"
+           Text="Pack the stable Core package against the 0.3.0 contract packages. Set UseAIKernelContractSource=false." />
     <Error Condition="'$(AIKernelContractPackageVersion)' != '[$(FoundationPackageVersion)]'"
            Text="AIKernel.Core $(PackageVersion) requires the exact foundation contract version [$(FoundationPackageVersion)] when packing." />
   </Target>

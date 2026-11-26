@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" Condition="'$(UseReleasedCore)' != 'true'" />
-    <PackageReference Include="AIKernel.Core" Version="[0.1.4]" Condition="'$(UseReleasedCore)' == 'true'" />
+    <PackageReference Include="AIKernel.Core" Version="[0.3.0]" Condition="'$(UseReleasedCore)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -73,6 +73,7 @@ JA: AIKernel.NET の Kernel Facade およびオーケストレーション層で
     <None Include="$(AIKernelCpuNativeRoot)/linux-x64/libaikernel_cpu_accel.so" Pack="true" PackagePath="runtimes/linux-x64/native/" />
   </ItemGroup>
   <Target Name="ValidateCpuReleaseAssets" BeforeTargets="GenerateNuspec" Condition="'$(AIKernelRequireCpuAssets)' == 'true'">
+    <Error Condition="'$(AIKernelContractPackageVersion)' != '[0.3.0]' or '$(UseAIKernelContractSource)' == 'true'" Text="Pack Kernel against the 0.3.0 contract packages." />
     <Error Condition="'$(UseReleasedCore)' != 'true'" Text="Pack Kernel with -p:UseReleasedCore=true to bind the supported public Core package." />
     <Error Condition="!Exists('$(AIKernelCpuNativeRoot)/win-x64/aikernel_cpu_accel.dll')" Text="The release requires the matching Windows VNNI/AMX binary." />
     <Error Condition="!Exists('$(AIKernelCpuNativeRoot)/linux-x64/libaikernel_cpu_accel.so')" Text="The release requires the matching Linux VNNI/AMX binary." />

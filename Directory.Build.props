@@ -20,6 +20,7 @@
     <AssemblyVersion Condition="'$(FoundationPackageVersion)' != ''">0.1.4.0</AssemblyVersion>
     <FileVersion>$(StablePackageVersion)</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
+    <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(MSBuildProjectName)' == 'AIKernel.Kernel'">[0.3.0]</AIKernelContractPackageVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(UseLocalPackageVersion)' == 'true'">[$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)]</AIKernelContractPackageVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(FoundationPackageVersion)' != ''">[$(FoundationPackageVersion)]</AIKernelContractPackageVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == ''">[0.1.4]</AIKernelContractPackageVersion>

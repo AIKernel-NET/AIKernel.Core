@@ -16,7 +16,7 @@ JA: AIKernel.NET の Core ランタイムエンジンです。決定論的な Kn
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\README.md">
+    <None Update="README.md">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>
@@ -44,4 +44,9 @@ JA: AIKernel.NET の Core ランタイムエンジンです。決定論的な Kn
     <PackageReference Include="YamlDotNet" Version="18.0.0" />
   </ItemGroup>
 
+  <Target Name="ValidateCoreFoundationDependencies" BeforeTargets="GenerateNuspec"
+          Condition="'$(PackageVersion)' == '$(FoundationPackageVersion)'">
+    <Error Condition="'$(AIKernelContractPackageVersion)' != '[$(FoundationPackageVersion)]'"
+           Text="AIKernel.Core $(PackageVersion) requires the exact foundation contract version [$(FoundationPackageVersion)] when packing." />
+  </Target>
 </Project>

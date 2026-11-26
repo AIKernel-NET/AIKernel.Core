@@ -5,18 +5,23 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <StablePackageVersion>0.1.3</StablePackageVersion>
+    <FoundationPackageVersion Condition="'$(MSBuildProjectName)' == 'AIKernel.Common' Or '$(MSBuildProjectName)' == 'AIKernel.Core'">0.3.0</FoundationPackageVersion>
+    <StablePackageVersion Condition="'$(FoundationPackageVersion)' != ''">$(FoundationPackageVersion)</StablePackageVersion>
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageValidationBaselineVersion>0.1.3</PackageValidationBaselineVersion>
-    <LocalPackageVersionPrefix>0.1.3</LocalPackageVersionPrefix>
+    <PackageValidationBaselineVersion Condition="'$(FoundationPackageVersion)' != ''">0.1.4</PackageValidationBaselineVersion>
+    <LocalPackageVersionPrefix>$(StablePackageVersion)</LocalPackageVersionPrefix>
     <LocalPackageBuildNumber Condition="'$(LocalPackageBuildNumber)' == ''">0</LocalPackageBuildNumber>
     <UseLocalPackageVersion Condition="'$(UseLocalPackageVersion)' == ''">false</UseLocalPackageVersion>
     <PackageVersion Condition="'$(UseLocalPackageVersion)' == 'true'">$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)</PackageVersion>
     <PackageVersion Condition="'$(UseLocalPackageVersion)' != 'true'">$(StablePackageVersion)</PackageVersion>
     <Version>$(PackageVersion)</Version>
     <AssemblyVersion>$(StablePackageVersion)</AssemblyVersion>
+    <AssemblyVersion Condition="'$(FoundationPackageVersion)' != ''">0.1.4.0</AssemblyVersion>
     <FileVersion>$(StablePackageVersion)</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(UseLocalPackageVersion)' == 'true'">[$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)]</AIKernelContractPackageVersion>
+    <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(FoundationPackageVersion)' != ''">[$(FoundationPackageVersion)]</AIKernelContractPackageVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == ''">[0.1.4]</AIKernelContractPackageVersion>
     <AIKernelProviderPackageVersion Condition="'$(AIKernelProviderPackageVersion)' == '' and '$(UseLocalPackageVersion)' == 'true'">$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)</AIKernelProviderPackageVersion>
     <AIKernelProviderPackageVersion Condition="'$(AIKernelProviderPackageVersion)' == ''">$(StablePackageVersion)</AIKernelProviderPackageVersion>
@@ -38,4 +43,7 @@
     <AssemblyMetadata Include="AIKernel.ImmutabilityPrinciple" Value="Collections must use System.Collections.Immutable." />
     <AssemblyMetadata Include="AIKernel.FailClosedPrinciple" Value="Exception handling must ensure no partial success." />
   </ItemGroup>
+  <PropertyGroup Condition="'$(FoundationPackageVersion)' != ''">
+    <PackageReleaseNotes>Common and Core foundation packages for .NET 10. Core uses the 0.3.0 shared contracts and Common library.</PackageReleaseNotes>
+  </PropertyGroup>
 </Project>

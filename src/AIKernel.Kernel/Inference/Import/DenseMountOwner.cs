@@ -11,6 +11,8 @@ internal interface IDenseRegistrationLease
     Task<bool> IsAvailableAsync();
     void SetActive(bool active);
     DenseModelSession Open(CancellationToken token);
+    Task<CpuGeneration> GenerateAsync(DenseModelSession session, string provider, string system, string prompt,
+        int limit, CancellationToken token) => session.GenerateForProviderAsync(provider, system, prompt, limit, token);
 }
 
 internal sealed class DenseMountOwner(string? path, string? profile, int threads, int context, GgufMemoryOptions? memory)

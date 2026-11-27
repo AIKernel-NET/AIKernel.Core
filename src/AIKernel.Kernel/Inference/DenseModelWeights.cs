@@ -35,6 +35,8 @@ internal interface IDenseModelWeights : IDisposable
 
 internal sealed record DenseCheckpoint(string Path, DenseModelRegistration? Registration = null)
 {
+    internal string? ModelId => Registration?._document.ModelId;
+
     internal IDenseModelWeights Open(int context, int? device, long gpuBudget,
         bool vulkan, bool q8, CudaQ8Kernel? kernel, GgufMemoryOptions? memory)
         => SnapshotRegistration.Open(Path, context, device, gpuBudget, vulkan, q8, kernel, memory, Registration);

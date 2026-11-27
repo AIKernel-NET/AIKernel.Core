@@ -3,7 +3,7 @@ namespace AIKernel.Kernel.Inference;
 /// <summary>Qwen3 dense inference with resident quantized CUDA matrices and CPU attention, normalization and KV state.</summary>
 /// <remarks>Requires AIKernel's native CUDA Driver library and an NVIDIA driver. No Toolkit or LibTorch is loaded.
 /// GPU failures are reported; this class never silently falls back to CPU matrix multiplication.</remarks>
-[Obsolete("Use DenseModelRegistration.Parse(...).OpenSession(...) with a device residency budget. This type will be removed in 0.4.", false)]
+[Obsolete("Use DenseModelRegistration.Parse(...).OpenSession(...) with a device residency budget. This type will be removed in 0.4.0.", false)]
 public sealed class Qwen3GpuModel : IDisposable
 {
     private readonly DenseModelSession engine;

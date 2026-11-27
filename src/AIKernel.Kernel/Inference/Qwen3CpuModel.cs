@@ -1,7 +1,7 @@
 namespace AIKernel.Kernel.Inference;
 
 /// <summary>Compatibility entry point for direct model construction through the 0.3 series.</summary>
-[Obsolete("Use DenseModelRegistration.Parse(...).OpenSession(...). This type will be removed in 0.4.", false)]
+[Obsolete("Use DenseModelRegistration.Parse(...).OpenSession(...). This type will be removed in 0.4.0.", false)]
 public sealed class Qwen3CpuModel : DenseModelSession
 {
     public Qwen3CpuModel(string modelPath,int cpuThreads=4,int contextTokens=1024)

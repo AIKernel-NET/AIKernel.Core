@@ -18,7 +18,7 @@ public sealed class DenseModelRegistration : IModelRegistration<DenseModelSessio
         => new(ProfileReader.ReadVerified(json, registeredModelId));
 
     /// <summary>Opens and verifies the registered model before making it available for requests.</summary>
-    [Obsolete("Use OpenSession instead. Open will be removed in 0.4.", false)]
+    [Obsolete("Use DenseModelRegistration.OpenSession(...). Open will be removed in 0.4.0.", false)]
     public Qwen3CpuModel Open(string path, int threads, int context, GgufMemoryOptions? memory = null)
         => new(this, path, threads, context, memory);
 

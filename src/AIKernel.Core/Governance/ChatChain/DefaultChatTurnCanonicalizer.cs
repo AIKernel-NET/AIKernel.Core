@@ -28,14 +28,14 @@ public sealed class DefaultChatTurnCanonicalizer : IChatTurnCanonicalizer
         });
     }
 
-    private static string NormalizeText(string? value)
+    private static string? NormalizeText(string? value)
     {
-        return (value ?? string.Empty).Trim();
+        return value?.Trim();
     }
 
-    private static string NormalizeBody(string? value)
+    private static string? NormalizeBody(string? value)
     {
-        return (value ?? string.Empty)
+        return value?
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace("\r", "\n", StringComparison.Ordinal)
             .Trim();

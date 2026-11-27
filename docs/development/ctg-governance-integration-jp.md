@@ -87,3 +87,7 @@ Core CTG は次を実装しません。
 0.1.1.1 CTG Core 更新は NuGet packages のみで配布します。PyPI package は作成・公開しません。
 次の公式 v0.1.3 正典シリーズでは、NuGet と PyPI の package family を同期公開する前提です。
 外部 Provider package は、それぞれの repository が更新されるまで独自の release line に維持します。
+
+## 空の軌跡（2026-11-27 著者決定）
+
+軌跡が空の場合、評価は正常に完了し、判断は `Halt`、受理は `false`、理由は `ImplicitDeny` となる。論文 §2.3 の積を空列に拡張すると空積は 1 になる。実行系は評価対象が一段もない入力を受理しない。これは安全側に維持する版固有の意味論（Versioned Semantics）である。

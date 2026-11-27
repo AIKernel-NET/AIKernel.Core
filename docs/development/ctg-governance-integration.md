@@ -89,3 +89,7 @@ Those packages call Core; Core does not depend on them.
 The 0.1.1.1 CTG Core update ships through NuGet packages only. It does not
 create or publish a PyPI package. External provider packages remain on their
 own release line until their repositories are updated.
+
+## Empty trajectories (author decision, 2026-11-27)
+
+For an empty trajectory, evaluation succeeds with decision `Halt`, acceptance `false`, and reason `ImplicitDeny`. Extending the product in paper §2.3 to an empty sequence gives the identity 1. The runtime requires an evaluated step for acceptance and intentionally retains this conservative rule as versioned semantics.

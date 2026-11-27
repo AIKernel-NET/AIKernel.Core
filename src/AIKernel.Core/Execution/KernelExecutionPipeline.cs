@@ -28,6 +28,7 @@ internal sealed class KernelExecutionPipeline
         long executionSequence,
         CancellationToken cancellationToken)
     {
+        using var usage = new ProviderDispatchUsage();
         return await (
             from capability in ResolveCapabilityStep(
                 provider,
@@ -45,12 +46,14 @@ internal sealed class KernelExecutionPipeline
                 startedAt,
                 executionSequence,
                 provider,
+                usage,
                 prompt,
                 cancellationToken)
             from tokens in CountOutputTokensStep(
                 request,
                 startedAt,
                 executionSequence,
+                usage,
                 output)
             select tokens)
             .ConfigureAwait(false);
@@ -114,6 +117,7 @@ internal sealed class KernelExecutionPipeline
         DateTimeOffset startedAt,
         long executionSequence,
         IModelProvider provider,
+        ProviderDispatchUsage usage,
         PromptExecutionStep promptStep,
         CancellationToken cancellationToken)
     {
@@ -124,12 +128,14 @@ internal sealed class KernelExecutionPipeline
             promptStep.Capability,
             promptStep.Prompt);
 
+        usage.Begin(promptStep.Capability, promptStep.Prompt.EstimatedInputTokens);
         var output = await _stepRunner.GenerateOutputAsync(
                 provider,
                 promptStep.Prompt,
                 cancellationToken)
             .ConfigureAwait(false);
 
+        usage.Outcome = output.IsSuccess ? "returned" : output.Error?.Code ?? "failed";
         return ResultStep<KernelExecutionPipelineState, string>
             .FromResult(state, output)
             .WithSemanticDelta(ProviderDelta)
@@ -146,6 +152,7 @@ internal sealed class KernelExecutionPipeline
         KernelExecutionRequest request,
         DateTimeOffset startedAt,
         long executionSequence,
+        ProviderDispatchUsage usage,
         OutputExecutionStep outputStep)
     {
         var state = CreatePipelineState(
@@ -155,10 +162,10 @@ internal sealed class KernelExecutionPipeline
             outputStep.Capability,
             outputStep.Prompt);
 
+        var count = _stepRunner.CountOutputTokens(outputStep.Output);
+        if (count.IsSuccess) usage.OutputTokens = count.Value;
         return ResultStep<KernelExecutionPipelineState, int>
-            .FromResult(
-                state,
-                _stepRunner.CountOutputTokens(outputStep.Output))
+            .FromResult(state, count)
             .WithSemanticDelta(TokenizerDelta)
             .Bind(outputTokens => ResultStep<KernelExecutionPipelineState, int>
                 .FromResult(

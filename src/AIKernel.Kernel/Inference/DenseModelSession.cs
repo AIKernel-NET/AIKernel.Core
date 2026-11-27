@@ -7,6 +7,7 @@ namespace AIKernel.Kernel.Inference;
 /// <summary>A dense transformer using immutable mapped Q1_0 weights and private request state.</summary>
 public class DenseModelSession : IModelSession
 {
+    internal string? RegisteredModelId { get; }
     internal readonly IDenseModelWeights file;
     internal Action<float[]>? LogitsObserver;
     internal readonly IMatrixOffload? gpu;
@@ -63,6 +64,7 @@ public class DenseModelSession : IModelSession
         preserveQ8Arithmetic=deviceOrdinal.HasValue?gpuQ8||gpuInt8.HasValue:backend.EndsWith("-q8",StringComparison.Ordinal);
         if (memory is not null && (deviceOrdinal.HasValue || preserveQ8Arithmetic))
             throw new NotSupportedException("Paged Qwen3 weights currently require CPU kernels with FP32 activations.");
+        RegisteredModelId = checkpoint.Registration?._document.ModelId;
         file=checkpoint.Open(context,deviceOrdinal,maximumWeightBytes,vulkan,preserveQ8Arithmetic,gpuInt8,memory);
         var definition=file.Shape;
         width=definition.Width;hidden=definition.Hidden;heads=definition.Heads;kvHeads=definition.KvHeads;

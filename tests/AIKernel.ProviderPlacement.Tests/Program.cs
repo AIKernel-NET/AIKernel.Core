@@ -65,6 +65,10 @@ await Excluded(coldGpu with { ObservedAtUtc = now.AddSeconds(1) }, Registration(
 await Excluded(coldGpu with { SchemaVersion = 2 }, Registration(provider), PlacementReasonCodes.DescriptorSchemaUnknown);
 await Excluded(coldGpu, Registration(provider with { SchemaVersion = 2 }), PlacementReasonCodes.DescriptorSchemaUnknown);
 await Excluded(coldGpu, Registration(provider with { ExecutionTargets = [ExecutionTarget.Cuda] }), PlacementReasonCodes.DescriptorInvalid);
+await Excluded(coldGpu, Registration(provider with { Kind = (ProviderKind)999 }), PlacementReasonCodes.DescriptorInvalid);
+await Excluded(coldGpu, Registration(provider with { ExecutionTargets = [ExecutionTarget.Cpu, (ExecutionTarget)999] }), PlacementReasonCodes.DescriptorInvalid);
+await Failure(() => Task.FromResult(ProviderPlacementScheduler.RequireCandidate(ranked with {
+    Selected = ranked.Selected! with { Target = (ExecutionTarget)999 } })), ProviderErrorCodes.InvalidOutput);
 await Excluded(coldGpu, Registration(provider with { Extension = new FakeEmbeddingExtension(ProviderKind.Reranker) }), PlacementReasonCodes.DescriptorInvalid);
 await Excluded(coldGpu, Registration(provider with { Metadata = new Dictionary<string, string> { ["access_token"] = "secret-value" } }),
     PlacementReasonCodes.DescriptorInvalid);

@@ -3,7 +3,11 @@ namespace AIKernel.Core.Governance.ChatChain;
 using System.Text;
 using AIKernel.Abstractions.Governance.ChatChain;
 
-/// <summary>[EN] Documents this public package API member. [JA] AlgorithmTaggedChatTurnSignatureProvider を表します。</summary>
+/// <remarks>
+/// The default encodes the UTF-8 hash string as tagged Base64. It uses no key and cannot authenticate a signer.
+/// 既定実装はハッシュ文字列をタグ付き Base64 に符号化する。鍵を使う暗号署名ではない。
+/// Register a cryptographic <see cref="IChatTurnSignatureProvider"/> before AddAIKernelCore when signer authentication is required.
+/// </remarks>
 /// <include file="docs.en.xml" path="doc/members/member[@name='T:AIKernel.Core.Governance.ChatChain.AlgorithmTaggedChatTurnSignatureProvider']/summary" />
 /// <include file="docs.ja.xml" path="doc/members/member[@name='T:AIKernel.Core.Governance.ChatChain.AlgorithmTaggedChatTurnSignatureProvider']/summary" />
 public sealed class AlgorithmTaggedChatTurnSignatureProvider : IChatTurnSignatureProvider

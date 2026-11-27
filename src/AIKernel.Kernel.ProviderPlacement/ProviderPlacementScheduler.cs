@@ -69,6 +69,9 @@ public sealed class ProviderPlacementScheduler(TimeProvider? timeProvider = null
     public static PlacementCandidate RequireCandidate(PlacementDecision decision)
     {
         ArgumentNullException.ThrowIfNull(decision);
+        if (decision.Selected is { } selected && !Enum.IsDefined(selected.Target))
+            throw new ProviderOperationException(new ExecutionError(
+                ProviderErrorCodes.InvalidOutput, "The selected execution target is unknown."));
         return decision.Selected ?? throw new ProviderOperationException(new ExecutionError(
             ProviderErrorCodes.NoCandidateNode, "No eligible node is available for this provider.",
             string.Join(", ", decision.Exclusions.Select(exclusion => exclusion.ReasonCode).Distinct(IdComparer))));

@@ -261,6 +261,8 @@ public static class AIKernelCoreHostingExtensions
             DefaultChatTurnCanonicalizer>();
         services.TryAddSingleton<AIKernel.Abstractions.Governance.ChatChain.IChatTurnSemanticHasher,
             Sha256ChatTurnSemanticHasher>();
+        // The default is keyless tagged Base64. Register an IChatTurnSignatureProvider with
+        // cryptographic signing and verification before AddAIKernelCore for signer authentication.
         services.TryAddSingleton<AIKernel.Abstractions.Governance.ChatChain.IChatTurnSignatureProvider,
             AlgorithmTaggedChatTurnSignatureProvider>();
         services.TryAddSingleton<AIKernel.Abstractions.Governance.ChatChain.IChatTurnChainVerifier,

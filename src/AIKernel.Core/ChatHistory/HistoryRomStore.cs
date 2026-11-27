@@ -104,13 +104,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
         string markdown,
         DateTimeOffset createdAtUtc)
     {
-        if (session is null)
-        {
-            return Result<HistoryRomMetadata>.Fail(
-                HistoryRomErrors.Error("VFS session is required."));
-        }
-
-        return await HistoryRomPath.Create(@namespace, name)
+        return await ResolvePath(session, @namespace, name)
             .Match(
                 error => Task.FromResult(Result<HistoryRomMetadata>.Fail(error)),
                 path => SaveMarkdownAtPathAsync(
@@ -221,13 +215,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
         DateTimeOffset createdAtUtc,
         string? expectedRomHash = null)
     {
-        if (session is null)
-        {
-            return Result<HistoryRomMetadata>.Fail(
-                HistoryRomErrors.Error("VFS session is required."));
-        }
-
-        return await HistoryRomPath.Create(@namespace, name)
+        return await ResolvePath(session, @namespace, name)
             .Match(
                 error => Task.FromResult(Result<HistoryRomMetadata>.Fail(error)),
                 path => LoadHistoryRomAtPathAsync(
@@ -288,6 +276,14 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
         return result.Match(
             error => throw new InvalidOperationException(error.Message),
             HistoryRomContractMapper.ToContract);
+    }
+
+    private static Result<string> ResolvePath(IVfsSessionHandle? session, string @namespace, string name)
+    {
+        var required = session is null
+            ? Result<IVfsSessionHandle>.Fail(HistoryRomErrors.Error("VFS session is required."))
+            : Result<IVfsSessionHandle>.Success(session);
+        return required.Bind(_ => HistoryRomPath.Create(@namespace, name));
     }
 
     private static async Task<string> ReadMarkdownAsync(

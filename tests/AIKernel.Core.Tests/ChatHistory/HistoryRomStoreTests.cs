@@ -204,6 +204,19 @@ public sealed class HistoryRomStoreTests
         Assert.False(registry.Contains("history://agent/nested/demo"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingSessionPrecedesInvalidPath(bool save)
+    {
+        var store = CreateStore(new HistoryRomRegistry());
+        var result = save
+            ? await store.SaveMarkdownAsRomAsync(null!, "", "", "", GeneratedAt)
+            : await store.LoadHistoryRomAsync(null!, "", "", GeneratedAt);
+
+        Assert.Equal(HistoryRomErrors.Error("VFS session is required."), result.Error);
+    }
+
     private static HistoryRomStore CreateStore(IHistoryRomRegistry registry)
         => new(
             new HistoryRomProvider(),

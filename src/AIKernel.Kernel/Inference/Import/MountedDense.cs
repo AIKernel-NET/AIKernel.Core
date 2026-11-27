@@ -40,8 +40,10 @@ internal static class MountedDense
         var doc=(DenseRegistrationDocument)lease.Descriptor;
         if (pin is not null) CheckPin(pin._document,doc);
         var registration = new DenseModelRegistration(doc);
-        return SnapshotRegistration.OpenSession(registration,Path.Combine(lease.Mount.Root,lease.Mount.Primary),
+        var session = SnapshotRegistration.OpenSession(registration,Path.Combine(lease.Mount.Root,lease.Mount.Primary),
             threads,context,memory,deviceBudget);
+        session.RegisteredModelId = doc.ModelId;
+        return session;
     }
 
     internal static DenseModelSession OpenPinned(DenseModelRegistration pin, string path, int threads, int context,

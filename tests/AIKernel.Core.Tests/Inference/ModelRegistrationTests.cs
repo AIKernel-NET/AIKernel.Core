@@ -42,6 +42,23 @@ public sealed class ModelRegistrationTests
         Assert.Throws<InvalidDataException>(() => profile.BindShape(expected with { LayerCount = 4 }));
     }
 
+    [Fact]
+    public void ProfilePinEnforcesTheByteLimitAndClosesTheFileEvenOnFailure()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            string json = Catalog().ToJsonString().PadRight(64 * 1024);
+            File.WriteAllText(path, json);
+            Assert.NotNull(DenseProfilePin.Read(path, "example"));
+            File.AppendAllText(path, " ");
+            var error = Assert.Throws<InvalidDataException>(() => DenseProfilePin.Read(path, "example"));
+            Assert.Equal("Registration exceeds 64 KiB.", error.Message);
+            using var exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData("middle", "extends", "leaf")]
     [InlineData("leaf", "extends", "missing")]

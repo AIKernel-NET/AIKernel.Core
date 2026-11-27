@@ -85,18 +85,18 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
             await using var session = await resolvedProvider.OpenSessionAsync(CreateCredentials(request))
                 .ConfigureAwait(false);
 
-            return request.Operation switch
+            return (request.Operation, session) switch
             {
-                "vfs.read_file" => await ReadFileAsync(request, metadata, session, resolvedPath)
-                    .ConfigureAwait(false),
-                "vfs.list" => await ListAsync(request, metadata, session, resolvedPath)
-                    .ConfigureAwait(false),
-                "vfs.exists" => await ExistsAsync(request, metadata, session, resolvedPath)
-                    .ConfigureAwait(false),
-                "vfs.metadata" => await MetadataAsync(request, metadata, session, resolvedPath)
-                    .ConfigureAwait(false),
+                ("vfs.read_file", IReadableVfsSession reader) =>
+                    await ReadFileAsync(request, metadata, reader, resolvedPath).ConfigureAwait(false),
+                ("vfs.list", INavigableVfsSession navigator) =>
+                    await ListAsync(request, metadata, navigator, resolvedPath).ConfigureAwait(false),
+                ("vfs.exists", IReadableVfsSession reader) =>
+                    await ExistsAsync(request, metadata, reader, resolvedPath).ConfigureAwait(false),
+                ("vfs.metadata", IReadableVfsSession reader) =>
+                    await MetadataAsync(request, metadata, reader, resolvedPath).ConfigureAwait(false),
                 _ => Fail(request, metadata, "VFS_UNSUPPORTED_OPERATION",
-                    "Unsupported VFS read operation.")
+                    "The open session does not provide the requested operation.")
             };
         }).ConfigureAwait(false)).Match(
             error => Fail(request, metadata, "VFS_READ_FAILED", error.Message),
@@ -128,7 +128,7 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
     private static async Task<CapabilityInvocationResult> ReadFileAsync(
         CapabilityInvocationRequest request,
         Dictionary<string, string> metadata,
-        IVfsSession session,
+        IReadableVfsSession session,
         string path)
     {
         var exists = await session.ExistsAsync(path).ConfigureAwait(false);
@@ -143,10 +143,10 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
     private static async Task<CapabilityInvocationResult> ListAsync(
         CapabilityInvocationRequest request,
         Dictionary<string, string> metadata,
-        IVfsSession session,
+        INavigableVfsSession session,
         string path)
     {
-        var directory = await session.GetDirectoryAsync(path).ConfigureAwait(false);
+        var directory = await session.GetNavigableDirectoryAsync(path).ConfigureAwait(false);
         var entries = await directory.GetEntriesAsync().ConfigureAwait(false);
         var output = entries
             .OrderBy(x => x.Path, StringComparer.Ordinal)
@@ -166,7 +166,7 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
     private static async Task<CapabilityInvocationResult> ExistsAsync(
         CapabilityInvocationRequest request,
         Dictionary<string, string> metadata,
-        IVfsSession session,
+        IReadableVfsSession session,
         string path)
     {
         var exists = await session.ExistsAsync(path).ConfigureAwait(false);
@@ -177,10 +177,10 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
     private static async Task<CapabilityInvocationResult> ReadExistingFileAsync(
         CapabilityInvocationRequest request,
         Dictionary<string, string> metadata,
-        IVfsSession session,
+        IReadableVfsSession session,
         string path)
     {
-        var file = await session.ReadFileAsync(path).ConfigureAwait(false);
+        var file = await session.ReadReadableFileAsync(path).ConfigureAwait(false);
         metadata["content"] = await file.ReadAsTextAsync().ConfigureAwait(false);
         metadata["size"] = file.Size.ToString(System.Globalization.CultureInfo.InvariantCulture);
         metadata["type"] = "file";
@@ -193,7 +193,7 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
     private static async Task<CapabilityInvocationResult> MetadataAsync(
         CapabilityInvocationRequest request,
         Dictionary<string, string> metadata,
-        IVfsSession session,
+        IReadableVfsSession session,
         string path)
     {
         var exists = await session.ExistsAsync(path).ConfigureAwait(false);
@@ -204,12 +204,12 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
         }
 
         var fileResult = await Try
-            .RunAsync(async () => await session.ReadFileAsync(path).ConfigureAwait(false))
+            .RunAsync(async () => await session.ReadReadableFileAsync(path).ConfigureAwait(false))
             .ConfigureAwait(false);
 
         return await fileResult.Match(
-            error => IsFileNotFound(error)
-                ? ReadDirectoryMetadataAsync(request, metadata, session, path)
+            error => IsFileNotFound(error) && session is INavigableVfsSession navigator
+                ? ReadDirectoryMetadataAsync(request, metadata, navigator, path)
                 : Task.FromResult(Fail(
                     request,
                     metadata,
@@ -246,10 +246,10 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
     private static async Task<CapabilityInvocationResult> ReadDirectoryMetadataAsync(
         CapabilityInvocationRequest request,
         Dictionary<string, string> metadata,
-        IVfsSession session,
+        INavigableVfsSession session,
         string path)
     {
-        var directory = await session.GetDirectoryAsync(path).ConfigureAwait(false);
+        var directory = await session.GetNavigableDirectoryAsync(path).ConfigureAwait(false);
         metadata["exists"] = "true";
         metadata["type"] = "directory";
         metadata["size"] = "0";

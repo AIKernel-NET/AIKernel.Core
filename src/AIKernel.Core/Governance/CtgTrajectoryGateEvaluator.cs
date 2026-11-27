@@ -86,7 +86,8 @@ public sealed class CtgTrajectoryGateEvaluator : ITrajectoryGate
             rejectReasons,
             request.CanonReferences ?? [],
             request.TraceId,
-            metadata);
+            metadata,
+            request.EvidenceHashes);
 
         return new TrajectoryGateResult
         {

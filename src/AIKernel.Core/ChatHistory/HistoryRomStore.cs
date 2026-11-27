@@ -1,3 +1,4 @@
+using AIKernel.Core.Vfs.Abstractions;
 namespace AIKernel.Core.ChatHistory;
 
 using System.Text;
@@ -30,7 +31,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     /// </summary>
 
     public async Task<Result<HistoryRomMetadata>> SaveHistoryAsRomAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         IReadOnlyList<ChatHistoryRomRecord> records,
@@ -64,7 +65,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
 
     async Task<AIKernel.Dtos.History.HistoryRomMetadata>
         AIKernel.Abstractions.History.IHistoryRomStore.SaveHistoryAsRomAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             string @namespace,
             string name,
             IReadOnlyList<AIKernel.Dtos.History.ChatHistoryRomRecord> records,
@@ -97,7 +98,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     /// </summary>
 
     public async Task<Result<HistoryRomMetadata>> SaveMarkdownAsRomAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         string markdown,
@@ -123,7 +124,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     }
 
     private async Task<Result<HistoryRomMetadata>> SaveMarkdownAtPathAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         string markdown,
@@ -134,7 +135,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
 
         var result = await Try.RunAsync(async () =>
         {
-            if (await session.ExistsAsync(path).ConfigureAwait(false))
+            if (await session.Require<IReadableVfsSession>().ExistsAsync(path).ConfigureAwait(false))
             {
                 var existing = await ReadMarkdownAsync(session, path)
                     .ConfigureAwait(false);
@@ -146,7 +147,9 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
             }
             else
             {
-                await session.WriteFileAsync(
+                // A newly created ROM must be removable if loading or registration fails.
+                session.Require<IDeletableVfsSession>();
+                await session.Require<IWritableVfsSession>().WriteFileAsync(
                         path,
                         Encoding.UTF8.GetBytes(markdown))
                     .ConfigureAwait(false);
@@ -175,7 +178,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     private static Task DeleteWhenFailedAsync<T>(
         Result<T> result,
         bool wroteNewFile,
-        IVfsSession session,
+        IVfsSessionHandle session,
         string path)
         => result.Match(
             _ => wroteNewFile
@@ -185,7 +188,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
 
     async Task<AIKernel.Dtos.History.HistoryRomMetadata>
         AIKernel.Abstractions.History.IHistoryRomStore.SaveMarkdownAsRomAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             string @namespace,
             string name,
             string markdown,
@@ -212,7 +215,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     /// </summary>
 
     public async Task<Result<HistoryRomMetadata>> LoadHistoryRomAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         DateTimeOffset createdAtUtc,
@@ -238,7 +241,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     }
 
     private async Task<Result<HistoryRomMetadata>> LoadHistoryRomAtPathAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         DateTimeOffset createdAtUtc,
@@ -265,7 +268,7 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
 
     async Task<AIKernel.Dtos.History.HistoryRomMetadata>
         AIKernel.Abstractions.History.IHistoryRomStore.LoadHistoryRomAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             string @namespace,
             string name,
             DateTimeOffset createdAtUtc,
@@ -288,23 +291,23 @@ internal sealed class HistoryRomStore : AIKernel.Abstractions.History.IHistoryRo
     }
 
     private static async Task<string> ReadMarkdownAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string path)
     {
-        var file = await session.ReadFileAsync(path).ConfigureAwait(false);
+        var file = await session.Require<IReadableVfsSession>().ReadReadableFileAsync(path).ConfigureAwait(false);
         var content = await file.ReadAsync().ConfigureAwait(false);
         return Encoding.UTF8.GetString(content);
     }
 
     private static async Task TryDeleteAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string path)
     {
         await Try.RunAsync(async () =>
         {
-            if (await session.ExistsAsync(path).ConfigureAwait(false))
+            if (await session.Require<IReadableVfsSession>().ExistsAsync(path).ConfigureAwait(false))
             {
-                await session.DeleteAsync(path).ConfigureAwait(false);
+                await session.Require<IDeletableVfsSession>().DeleteAsync(path).ConfigureAwait(false);
             }
 
             return true;

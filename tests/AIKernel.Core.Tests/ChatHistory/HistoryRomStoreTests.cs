@@ -11,6 +11,30 @@ using Xunit;
 public sealed class HistoryRomStoreTests
 {
     [Fact]
+    public async Task AStoreWithoutDeleteCannotLeaveAnUnregisteredFileBehind()
+    {
+        await using var session = new AppendOnlySession();
+        var store = CreateStore(new HistoryRomRegistry());
+        var result = await store.SaveHistoryAsRomAsync(session, "agent", "demo", Records, GeneratedAt);
+        Assert.True(result.IsFailure);
+        Assert.Equal(0, session.Writes);
+    }
+
+    private sealed class AppendOnlySession : IReadableVfsSession, IWritableVfsSession
+    {
+        public string SessionId => "append-only";
+        public int Writes { get; private set; }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public Task<bool> ExistsAsync(string path) => Task.FromResult(Writes != 0);
+        public Task<IReadableVfsFile> ReadReadableFileAsync(string path) => throw new FileNotFoundException(path);
+        public Task WriteFileAsync(string path, byte[] content)
+        {
+            Writes++;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task SaveHistoryAsRomAsync_WritesSignedRomAndRegistersSnapshot()
     {
         var registry = new HistoryRomRegistry();
@@ -139,7 +163,7 @@ public sealed class HistoryRomStoreTests
             GeneratedAt);
 
         Assert.True(saved.IsFailure);
-        Assert.False(await session.ExistsAsync("rom/history/agent/invalid.md"));
+        Assert.False(await Assert.IsAssignableFrom<IReadableVfsSession>(session).ExistsAsync("rom/history/agent/invalid.md"));
     }
 
     [Fact]
@@ -191,7 +215,7 @@ public sealed class HistoryRomStoreTests
                     new Sha256SemanticHasher()),
                 KernelClock.Replay(DateTimeOffset.UnixEpoch)));
 
-    private static async Task<IVfsSession> OpenSessionAsync()
+    private static async Task<IVfsSessionHandle> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions

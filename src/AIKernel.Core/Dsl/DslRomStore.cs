@@ -1,3 +1,4 @@
+using AIKernel.Core.Vfs.Abstractions;
 namespace AIKernel.Core.Dsl;
 
 using System.Text;
@@ -26,7 +27,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
     /// </summary>
 
     public async Task<Result<DslRomMetadata>> SaveDslAsRomAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         string jsonDsl,
@@ -49,7 +50,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
 
     async Task<AIKernel.Dtos.Dsl.DslRomMetadata>
         AIKernel.Abstractions.Dsl.IDslRomStore.SaveDslAsRomAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             string @namespace,
             string name,
             string jsonDsl,
@@ -78,7 +79,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
     /// </summary>
 
     public async Task<Result<DslRomMetadata>> LoadDslRomAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string @namespace,
         string name,
         DateTimeOffset createdAtUtc,
@@ -102,7 +103,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
 
     async Task<AIKernel.Dtos.Dsl.DslRomMetadata>
         AIKernel.Abstractions.Dsl.IDslRomStore.LoadDslRomAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             string @namespace,
             string name,
             DateTimeOffset createdAtUtc,
@@ -132,11 +133,11 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
             SemanticSlot = SemanticSlot.G
         };
 
-    private static Result<IVfsSession> RequireSession(
-        IVfsSession? session)
+    private static Result<IVfsSessionHandle> RequireSession(
+        IVfsSessionHandle? session)
         => session is null
-            ? Result<IVfsSession>.Fail(Error("VFS session is required."))
-            : Result<IVfsSession>.Success(session);
+            ? Result<IVfsSessionHandle>.Fail(Error("VFS session is required."))
+            : Result<IVfsSessionHandle>.Success(session);
 
     private static Result<string> RequireExpectedHash(
         string expectedRomHash)
@@ -144,12 +145,12 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
             .ToStoreResult();
 
     private static async Task<Result<bool>> EnsureSnapshotStoredAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         DslRomSnapshot snapshot,
         string jsonDsl)
     {
         var exists = await Try.RunAsync(
-                () => session.ExistsAsync(snapshot.Metadata.Path))
+                () => session.Require<IReadableVfsSession>().ExistsAsync(snapshot.Metadata.Path))
             .ConfigureAwait(false);
         return await exists.Match(
             error => Task.FromResult(Result<bool>.Fail(StoreException(error))),
@@ -163,7 +164,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
 
                 return (await Try.RunAsync(async () =>
             {
-                await session.WriteFileAsync(
+                await session.Require<IWritableVfsSession>().WriteFileAsync(
                         snapshot.Metadata.Path,
                         Encoding.UTF8.GetBytes(jsonDsl))
                     .ConfigureAwait(false);
@@ -184,7 +185,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
     }
 
     private static async Task<Result<bool>> ValidateExistingSnapshotAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         DslRomSnapshot snapshot)
     {
         var existingJson = await ReadJsonUncheckedAsync(session, snapshot.Metadata.Path)
@@ -201,7 +202,7 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
     }
 
     private static async Task<Result<string>> ReadJsonAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string path)
         => (await Try.RunAsync(() => ReadJsonUncheckedAsync(session, path))
                 .ConfigureAwait(false))
@@ -215,10 +216,10 @@ internal sealed class DslRomStore : AIKernel.Abstractions.Dsl.IDslRomStore
             : Either<string, string>.FromRight(value);
 
     private static async Task<string> ReadJsonUncheckedAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string path)
     {
-        var file = await session.ReadFileAsync(path).ConfigureAwait(false);
+        var file = await session.Require<IReadableVfsSession>().ReadReadableFileAsync(path).ConfigureAwait(false);
         var content = await file.ReadAsync().ConfigureAwait(false);
         return Encoding.UTF8.GetString(content);
     }

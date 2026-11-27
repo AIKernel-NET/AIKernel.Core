@@ -381,19 +381,19 @@ public sealed class KernelConcreteContractTests : KernelContractTests
 
     private sealed class FakeVfsSessionFactory : IKernelVfsSessionFactory
     {
-        public Task<IVfsSession> OpenSessionAsync(
+        public Task<IVfsSessionHandle> OpenSessionAsync(
             KernelRequest request,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult<IVfsSession>(new FakeVfsSession());
+            return Task.FromResult<IVfsSessionHandle>(new FakeVfsSession());
         }
     }
 
     private sealed class FakeContextAssembler : IContextAssembler
     {
         public Task<IContextSnapshot> AssembleAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             ContextAssemblyRequest request,
             CancellationToken cancellationToken = default)
         {
@@ -780,49 +780,9 @@ public sealed class KernelConcreteContractTests : KernelContractTests
         };
     }
 
-    private sealed class FakeVfsSession : IVfsSession
+    private sealed class FakeVfsSession : IVfsSessionHandle
     {
         public string SessionId => "vfs-session:contract";
-
-        public Task<IReadableVfsFile> ReadReadableFileAsync(string path)
-        {
-            throw new FileNotFoundException(path);
-        }
-
-        public Task<IVfsFile> ReadFileAsync(string path)
-        {
-            throw new FileNotFoundException(path);
-        }
-
-        public Task<bool> ExistsAsync(string path)
-        {
-            return Task.FromResult(false);
-        }
-
-        public Task WriteFileAsync(string path, byte[] content)
-        {
-            throw new UnauthorizedAccessException("Fake VFS session is read-only.");
-        }
-
-        public Task DeleteAsync(string path)
-        {
-            throw new UnauthorizedAccessException("Fake VFS session is read-only.");
-        }
-
-        public Task<IVfsDirectory> GetDirectoryAsync(string path)
-        {
-            throw new DirectoryNotFoundException(path);
-        }
-
-        public Task<INavigableVfsDirectory> GetNavigableDirectoryAsync(string path)
-        {
-            throw new DirectoryNotFoundException(path);
-        }
-
-        public Task<IVfsQueryResult> QueryAsync(IVfsQuery query)
-        {
-            throw new NotSupportedException("Fake VFS session does not support queries.");
-        }
 
         public ValueTask DisposeAsync()
         {

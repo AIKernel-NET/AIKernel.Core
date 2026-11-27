@@ -130,6 +130,7 @@ public sealed class CtgGovernanceTraceBuilder
     /// <param name="traceId">EN: The trace identifier. JA: トレース識別子です。</param>
     /// <param name="metadata">EN: Trace metadata. JA: トレースメタデータです。</param>
     /// <returns>EN: The governance trace. JA: 統治トレースを返します。</returns>
+    /// <param name="evidenceHashes">EN: Four exact artifact hashes when supplied. JA: 対象証跡4点のハッシュです。</param>
     public GovernanceTrace BuildGovernanceTrace(
         IReadOnlyList<StepGovernanceTrace> steps,
         TrajectoryGateInput trajectoryInput,
@@ -138,15 +139,28 @@ public sealed class CtgGovernanceTraceBuilder
         IReadOnlyList<RejectReasonInfo>? rejectReasons = null,
         IReadOnlyList<CanonReference>? canonReferences = null,
         string? traceId = null,
-        IReadOnlyDictionary<string, string>? metadata = null)
+        IReadOnlyDictionary<string, string>? metadata = null,
+        GovernanceEvidenceHashes? evidenceHashes = null)
     {
         ArgumentNullException.ThrowIfNull(steps);
         ArgumentNullException.ThrowIfNull(trajectoryInput);
+
+        if (evidenceHashes is not null)
+        {
+            ValidateSha256(evidenceHashes.RomHash);
+            ValidateSha256(evidenceHashes.StateHash);
+            ValidateSha256(evidenceHashes.ActionHash);
+            ValidateSha256(evidenceHashes.ReplayLogHash);
+        }
 
         var now = _clock.Now;
 
         return new GovernanceTrace
         {
+            RomHash = evidenceHashes?.RomHash,
+            StateHash = evidenceHashes?.StateHash,
+            ActionHash = evidenceHashes?.ActionHash,
+            ReplayLogHash = evidenceHashes?.ReplayLogHash,
             TraceId = traceId ?? string.Empty,
             Steps = steps,
             TrajectoryInput = trajectoryInput,
@@ -158,6 +172,14 @@ public sealed class CtgGovernanceTraceBuilder
             CompletedAt = now,
             Metadata = metadata ?? new Dictionary<string, string>(StringComparer.Ordinal)
         };
+    }
+
+    private static void ValidateSha256(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var hex = value.StartsWith("sha256:", StringComparison.Ordinal) ? value.AsSpan(7) : value.AsSpan();
+        if (hex.Length != 64 || hex.ContainsAnyExcept("0123456789abcdefABCDEF"))
+            throw new ArgumentException("Expected a SHA-256 evidence reference.", nameof(value));
     }
 
     private static string GetMetadataValue(

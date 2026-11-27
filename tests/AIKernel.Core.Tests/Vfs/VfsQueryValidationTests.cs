@@ -14,7 +14,7 @@ public sealed class VfsQueryValidationTests
     {
         await using var session = await OpenSessionAsync();
 
-        var result = await session.QueryAsync(new VfsEntryQuery(
+        var result = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(new VfsEntryQuery(
             "entries",
             Filters: null,
             Limit: null,
@@ -31,7 +31,7 @@ public sealed class VfsQueryValidationTests
     {
         await using var session = await OpenSessionAsync();
 
-        var result = await session.QueryAsync(new VfsEntryQuery(
+        var result = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(new VfsEntryQuery(
             "entries",
             Filters: null,
             Limit: -1,
@@ -48,7 +48,7 @@ public sealed class VfsQueryValidationTests
     {
         await using var session = await OpenSessionAsync();
 
-        var result = await session.QueryAsync(new VfsEntryQuery(
+        var result = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(new VfsEntryQuery(
             "entries",
             Filters: new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -78,7 +78,7 @@ public sealed class VfsQueryValidationTests
                 CredentialValidator = _ => true
             });
             await using var session = await provider.OpenSessionAsync(new TestVfsCredentials());
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => session.DeleteAsync(rootAlias));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Assert.IsAssignableFrom<IDeletableVfsSession>(session).DeleteAsync(rootAlias));
             Assert.True(Directory.Exists(root.FullName));
         }
         finally
@@ -87,7 +87,7 @@ public sealed class VfsQueryValidationTests
         }
     }
 
-    private static async Task<IVfsSession> OpenSessionAsync()
+    private static async Task<IVfsSessionHandle> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions
@@ -96,7 +96,7 @@ public sealed class VfsQueryValidationTests
                 Clock = KernelClock.Replay(DateTimeOffset.UnixEpoch)
             });
         var session = await provider.OpenSessionAsync(new TestVfsCredentials());
-        await session.WriteFileAsync("rom/a.md", "hello"u8.ToArray());
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("rom/a.md", "hello"u8.ToArray());
         return session;
     }
 

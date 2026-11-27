@@ -4,13 +4,13 @@ using System.Text.Json;
 namespace AIKernel.Kernel.Inference;
 
 /// <summary>Owns the same read-only handles for digest checks and all subsequent reads.</summary>
-internal sealed class SnapshotFiles : IDisposable
+internal class SnapshotFiles : IDisposable
 {
-    private readonly Dictionary<string, FileStream> streams = new(StringComparer.Ordinal);
+    private protected readonly Dictionary<string, FileStream> streams = new(StringComparer.Ordinal);
     internal FileStream this[string key] => streams[key];
     internal IEnumerable<string> Names => streams.Keys;
     internal string Primary { get; }
-    private SnapshotFiles(string primary) => Primary = primary;
+    private protected SnapshotFiles(string primary) => Primary = primary;
 
     internal static SnapshotFiles Open(string path, DenseRegistrationDocument registration)
     {

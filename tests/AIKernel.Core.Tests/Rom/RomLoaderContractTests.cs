@@ -10,7 +10,7 @@ public abstract class RomLoaderContractTests
 {
     protected abstract IRomLoader CreateLoader();
 
-    protected abstract IVfsSession CreateReadableSession();
+    protected abstract IVfsSessionHandle CreateReadableSession();
 
     protected abstract string ValidRomPath { get; }
 

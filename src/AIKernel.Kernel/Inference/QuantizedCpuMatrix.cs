@@ -15,10 +15,18 @@ internal static unsafe class QuantizedCpuMatrix
     private static readonly Vector256<float>[] Signs=Enumerable.Range(0,256).Select(b=>Vector256.Create(
         Mask(b,0),Mask(b,1),Mask(b,2),Mask(b,3),Mask(b,4),Mask(b,5),Mask(b,6),Mask(b,7)).AsSingle()).ToArray();
     private static int Mask(int b,int bit)=>(b&(1<<bit))==0?int.MinValue:0;
+    internal static string Requested(string? requested)
+    {
+        var value = requested ?? Environment.GetEnvironmentVariable("AIKERNEL_CPU_GEMV");
+        return string.IsNullOrEmpty(value) ? "auto" : value;
+    }
     internal static string Backend=>Resolve(Environment.GetEnvironmentVariable("AIKERNEL_CPU_GEMV"));
+    internal static string SelectFp32(bool avx, bool avx2Fma, bool avx512F) =>
+        avx512F ? "avx512" : avx2Fma ? "avx2" : avx ? "avx" : "scalar";
+
     internal static string Resolve(string? requested)
     {
-            var auto=Avx512F.IsSupported?"avx512":Avx2.IsSupported&&Fma.IsSupported?"avx2":Avx.IsSupported?"avx":"scalar";
+            var auto=SelectFp32(Avx.IsSupported, Avx2.IsSupported && Fma.IsSupported, Avx512F.IsSupported);
             if(string.IsNullOrEmpty(requested)||requested=="auto")return auto;
             if(requested=="q8-auto"||Int8CpuMatrix.IsBackend(requested)||Int8CpuMatrix.IsRoundedFloatBackend(requested))return Int8CpuMatrix.Resolve(requested);
             if(requested=="scalar" || requested=="avx"&&Avx.IsSupported || requested=="avx2"&&Avx2.IsSupported&&Fma.IsSupported ||
@@ -103,6 +111,14 @@ internal static unsafe class QuantizedCpuMatrix
     private static void MultiplyRows(byte* weights,int columns,int rowBytes,int type,float* input,float* output,
         int first,int last,string backend,float[]? lookup,CancellationToken cancellationToken,bool preserveArithmetic,int pageFirst=0)
     {
+        if (type == 41 && backend == "avx2" && lookup is null && !preserveArithmetic)
+        {
+            fixed (Vector256<float>* signs = Signs)
+            fixed (float* scales = HalfValues)
+                BinaryAvx2Rows.Multiply(weights, columns, rowBytes, input, output, first, last,
+                    pageFirst, signs, scales, cancellationToken);
+            return;
+        }
         for(int row=first;row<last;row++)
         {
             if((row&63)==0)cancellationToken.ThrowIfCancellationRequested();

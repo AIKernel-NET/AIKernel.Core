@@ -1,3 +1,4 @@
+using AIKernel.Core.Vfs.Abstractions;
 namespace AIKernel.Core.Rom;
 
 using AIKernel.Abstractions.Rom;
@@ -53,7 +54,7 @@ public sealed class RomLoader : IRomLoader
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Rom.RomLoader.LoadAsync']/summary" />
     /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Rom.RomLoader.LoadAsync']/summary" />
     public async Task<RomSnapshot> LoadAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         string path,
         CancellationToken cancellationToken = default)
     {
@@ -68,7 +69,7 @@ public sealed class RomLoader : IRomLoader
 
         // Side effect boundary:
         // VFS read is the only physical I/O performed by RomLoader.
-        var file = await session.ReadFileAsync(path).ConfigureAwait(false);
+        var file = await session.Require<IReadableVfsSession>().ReadReadableFileAsync(path).ConfigureAwait(false);
         var bytes = await file.ReadAsync().ConfigureAwait(false);
         if (!_integrityOnly && _signatureVerifier is RomSignatureVerifier)
         {

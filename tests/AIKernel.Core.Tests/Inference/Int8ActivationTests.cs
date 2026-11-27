@@ -28,11 +28,11 @@ public sealed class Int8ActivationTests
         x[0]=float.PositiveInfinity;Assert.Throws<ArgumentException>(()=>Int8CpuMatrix.Quantize(x,q,scales,sums));
     }
     [Fact]
-    public void InvalidBufferSizesAreRejectedAndAutoNeverForcesAmx()
+    public void InvalidBufferSizesAreRejectedAndAutoSelectsHighestUsableTier()
     {
         Assert.Throws<ArgumentException>(()=>Int8CpuMatrix.Quantize(new float[127],new sbyte[128],new float[1],new int[1]));
         Assert.Throws<ArgumentException>(()=>Int8CpuMatrix.Quantize(new float[128],new sbyte[127],new float[1],new int[1]));
-        Assert.NotEqual("amx-int8-q8",Int8CpuMatrix.Resolve("q8-auto"));
+        Assert.Equal(CpuInt8Acceleration.AvailableBackends[^1],Int8CpuMatrix.Resolve("q8-auto"));
         Assert.Contains(Int8CpuMatrix.Resolve("q8-auto"),CpuInt8Acceleration.AvailableBackends);
     }
 }

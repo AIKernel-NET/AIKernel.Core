@@ -8,7 +8,7 @@ using System.Net;
 /// <summary>[EN] Documents this public package API member. [JA] WebGetFileSession を表します。</summary>
 /// <include file="docs.en.xml" path="doc/members/member[@name='T:AIKernel.Core.Vfs.Web.WebGetFileSession']/summary" />
 /// <include file="docs.ja.xml" path="doc/members/member[@name='T:AIKernel.Core.Vfs.Web.WebGetFileSession']/summary" />
-public sealed class WebGetFileSession : IVfsSession
+public sealed class WebGetFileSession : IReadableVfsSession
 {
     private readonly Uri _baseUri;
     private readonly HttpClient _httpClient;
@@ -40,23 +40,23 @@ public sealed class WebGetFileSession : IVfsSession
     /// <summary>[EN] Documents this public package API member. [JA] ReadFileAsync を実行します。</summary>
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.ReadFileAsync']/summary" />
     /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.ReadFileAsync']/summary" />
-    public async Task<IVfsFile> ReadFileAsync(string path)
+    public Task<IReadableVfsFile> ReadReadableFileAsync(string path) => ReadReadableFileAsync(path, CancellationToken.None);
+
+    public async Task<IReadableVfsFile> ReadReadableFileAsync(string path, CancellationToken cancellationToken)
     {
         var normalized = VfsPathRules.Normalize(path);
         var uri = ResolveUri(normalized);
-
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_httpClient.Timeout);
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-
-        // Side effect:
-        // 外部 HTTP GET。WebGetFileProvider における実データ取得の唯一の境界。
         using var response = await _httpClient
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead)
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
             .ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             throw new FileNotFoundException(
-                $"Web VFS file was not found: {normalized}",
+                $"Web VFS file was not found. Path='{normalized}'.",
                 normalized);
         }
 
@@ -66,14 +66,17 @@ public sealed class WebGetFileSession : IVfsSession
                 $"Web VFS GET failed. StatusCode={response.StatusCode}");
         }
 
-        var content = await response.Content
-            .ReadAsByteArrayAsync()
-            .ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(16 * 1024 * 1024, timeout.Token).ConfigureAwait(false);
+        var content = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
 
-        // Last-Modified があれば HTTP レスポンスの観測事実として採用する。
-        // 欠落時のみ IKernelClock.Now で補完し、Replay 時にも同じ時刻を再現できるようにする。
+        // Last-Modified が存在する場合は HTTP レスポンスの観測事実として採用する。
+        // 欠落時のみ IKernelClock で補完する。
+        //
+        // DateTime.UtcNow は使わない。
+        // Web リソースに timestamp が無い場合でも、IKernelClock を使えば
+        // テストや Replay で同じ時刻を再現できる。
         var observedAtUtc = response.Content.Headers.LastModified?.UtcDateTime
-                            ?? _clock.Now.UtcDateTime;
+            ?? _clock.Now.UtcDateTime;
 
         return new VfsFileSnapshot(
             name: VfsPathRules.GetName(normalized),
@@ -86,24 +89,6 @@ public sealed class WebGetFileSession : IVfsSession
                 ["Uri"] = uri.ToString(),
                 ["ContentType"] = response.Content.Headers.ContentType?.ToString() ?? string.Empty
             });
-    }
-
-    /// <summary>[EN] Documents this public package API member. [JA] WriteFileAsync を実行します。</summary>
-    /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.WriteFileAsync']/summary" />
-    /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.WriteFileAsync']/summary" />
-    public Task WriteFileAsync(string path, byte[] content)
-    {
-        throw new UnauthorizedAccessException(
-            "WebGetFileProvider is GET-only and does not support write.");
-    }
-
-    /// <summary>[EN] Documents this public package API member. [JA] GetDirectoryAsync を実行します。</summary>
-    /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.GetDirectoryAsync']/summary" />
-    /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.GetDirectoryAsync']/summary" />
-    public Task<IVfsDirectory> GetDirectoryAsync(string path)
-    {
-        throw new DirectoryNotFoundException(
-            "WebGetFileProvider does not expose directory enumeration.");
     }
 
     /// <summary>[EN] Documents this public package API member. [JA] ExistsAsync を実行します。</summary>
@@ -131,26 +116,7 @@ public sealed class WebGetFileSession : IVfsSession
         return response.IsSuccessStatusCode;
     }
 
-    /// <summary>[EN] Documents this public package API member. [JA] DeleteAsync を実行します。</summary>
-    /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.DeleteAsync']/summary" />
-    /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.DeleteAsync']/summary" />
-    public Task DeleteAsync(string path)
-    {
-        throw new UnauthorizedAccessException(
-            "WebGetFileProvider is GET-only and does not support delete.");
-    }
 
-    /// <summary>[EN] Documents this public package API member. [JA] QueryAsync を実行します。</summary>
-    /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.QueryAsync']/summary" />
-    /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.QueryAsync']/summary" />
-    public Task<IVfsQueryResult> QueryAsync(IVfsQuery query)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-
-        return Task.FromResult<IVfsQueryResult>(
-            VfsQueryResultSnapshot.Failure(
-                "WebGetFileProvider does not support VFS entry queries."));
-    }
 
     /// <summary>[EN] Documents this public package API member. [JA] DisposeAsync を実行します。</summary>
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.DisposeAsync']/summary" />

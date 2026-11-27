@@ -27,20 +27,27 @@ internal static unsafe class Int8CpuMatrix
     internal static bool IsRoundedFloatBackend(string backend)=>backend is "avx-q8" or "avx2-q8" or "avx512-q8";
     internal static List<string> Candidates(bool includeAmx=true)
     {
-        var list=new List<string>{"scalar-q8"};uint flags=Capabilities.Value;
-        if(System.Runtime.Intrinsics.X86.Avx.IsSupported)list.Add("avx-q8");
-        if(System.Runtime.Intrinsics.X86.Avx2.IsSupported&&System.Runtime.Intrinsics.X86.Fma.IsSupported)list.Add("avx2-q8");
-        if(System.Runtime.Intrinsics.X86.Avx512F.IsSupported)list.Add("avx512-q8");
+        return Candidates(System.Runtime.Intrinsics.X86.Avx.IsSupported,
+            System.Runtime.Intrinsics.X86.Avx2.IsSupported && System.Runtime.Intrinsics.X86.Fma.IsSupported,
+            System.Runtime.Intrinsics.X86.Avx512F.IsSupported, Capabilities.Value, includeAmx);
+    }
+
+    internal static List<string> Candidates(bool avx, bool avx2Fma, bool avx512F, uint flags, bool includeAmx)
+    {
+        var list=new List<string>{"scalar-q8"};
+        if(avx)list.Add("avx-q8");
+        if(avx2Fma)list.Add("avx2-q8");
+        if(avx512F)list.Add("avx512-q8");
         if((flags&8)!=0)list.Add("avx2-int8-q8");
         if((flags&1)!=0)list.Add("avx-vnni-q8");
         if((flags&2)!=0)list.Add("avx512-vnni-q8");
         if(includeAmx&&(flags&4)!=0)list.Add("amx-int8-q8");
         return list;
     }
-    // AMX stays explicitly selected until independently validated on an AMX machine.
+    // Native AMX requires OS permission on every worker. Auto may demote a refused worker.
     internal static string Resolve(string requested)
     {
-        if(requested=="q8-auto")return Candidates(includeAmx:false)[^1];
+        if(requested=="q8-auto")return Candidates()[^1];
         if((IsBackend(requested)||IsRoundedFloatBackend(requested))&&Candidates().Contains(requested))return requested;
         throw new PlatformNotSupportedException("Requested Q8 kernel needs a compatible native library, CPU and OS.");
     }
@@ -69,20 +76,38 @@ internal static unsafe class Int8CpuMatrix
                         options.CancellationToken.ThrowIfCancellationRequested();
                         int count=Math.Min(64,last-row);byte* w=(byte*)weights+(long)row*tensor.RowBytes;
                         float* output=(float*)destination+row;
-                        if(backend=="scalar-q8")Scalar(w,(sbyte*)input,(float*)scale,count,tensor.Columns,output);
-                        else
-                        {
-                            uint kind=backend=="avx-vnni-q8"?1u:backend=="avx512-vnni-q8"?2u:backend=="avx2-int8-q8"?4u:3u;
-                            int status=NativeMultiply(w,(nuint)((long)count*tensor.RowBytes),(sbyte*)input,(float*)scale,(int*)sum,
-                                (uint)count,(uint)tensor.Columns,kind,output);
-                            if(status!=0)throw new PlatformNotSupportedException($"CPU Q8 kernel {backend} failed ({status}); no partial result is returned.");
-                        }
+                        MultiplyBlock(w, (sbyte*)input, (float*)scale, (int*)sum, count,
+                            tensor.Columns, output, backend, options as DenseKernelOptions);
                     }
                 }
                 if(workers==1)Work(0);else Parallel.For(0,workers,options,Work);
             }
         }
     }
+    private static void MultiplyBlock(byte* weights, sbyte* x, float* scales, int* sums, int rows,
+        int columns, float* output, string backend, DenseKernelOptions? options)
+    {
+        if (backend == "amx-int8-q8" && options?.Fallback is string fallback) backend = fallback;
+        if (backend == "scalar-q8")
+        {
+            Scalar(weights, x, scales, rows, columns, output);
+            return;
+        }
+        uint kind = backend switch { "avx-vnni-q8" => 1u, "avx512-vnni-q8" => 2u, "amx-int8-q8" => 3u,
+            "avx2-int8-q8" => 4u, _ => throw new ArgumentOutOfRangeException(nameof(backend)) };
+        int status = NativeMultiply(weights, (nuint)((long)rows * (columns / 128) * 18), x, scales, sums,
+            (uint)rows, (uint)columns, kind, output);
+        if (status == 0) return;
+        if (kind == 3 && status == -3 && options is { AllowDemotion: true })
+        {
+            // The native worker requests permission before writing a single result.
+            string lower = options.Demote(Candidates(includeAmx: false).Last(IsBackend));
+            MultiplyBlock(weights, x, scales, sums, rows, columns, output, lower, null);
+            return;
+        }
+        throw new PlatformNotSupportedException($"CPU Q8 kernel {backend} failed ({status}); no partial result is returned.");
+    }
+
     internal static void Quantize(ReadOnlySpan<float> x,Span<sbyte> q,Span<float> scales,Span<int> sums)
     {
         if(x.Length%128!=0||q.Length<x.Length||scales.Length<x.Length/128||sums.Length<x.Length/128)throw new ArgumentException("Invalid Q8 buffers.");

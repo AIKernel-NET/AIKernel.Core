@@ -74,11 +74,11 @@ public sealed class MemoryFileProvider(
     }
 
     /// <summary>EN: Executes the OpenSessionCoreAsync operation on the AIKernel public contract surface. JA: AIKernel の公開契約サーフェスで OpenSessionCoreAsync 操作を実行します。</summary>
-    protected override Task<IVfsSession> OpenSessionCoreAsync(string sessionId)
+    protected override Task<IVfsSessionHandle> OpenSessionCoreAsync(string sessionId)
     {
         // Provider が保持する Clock を Session へ必ず渡す。
         // Session 側で直接 DateTime.UtcNow を読むことを禁止し、時間の出所を一元化する。
-        IVfsSession session = new MemoryFileSession(
+        IVfsSessionHandle session = new MemoryFileSession(
             sessionId,
             _files,
             Clock);
@@ -94,7 +94,7 @@ public sealed class MemoryFileProvider(
     private sealed class MemoryFileSession(
         string sessionId,
         ConcurrentDictionary<string, MemoryFileProvider.MemoryFileState> files,
-        IKernelClock clock) : IVfsSession
+        IKernelClock clock) : IReadableVfsSession, INavigableVfsSession, IQueryableVfsSession, IWritableVfsSession, IDeletableVfsSession
     {
         private readonly ConcurrentDictionary<string, MemoryFileState> _files = files ?? throw new ArgumentNullException(nameof(files));
         private readonly IKernelClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -109,7 +109,7 @@ public sealed class MemoryFileProvider(
         /// <summary>[EN] Documents this public package API member. [JA] ReadFileAsync を実行します。</summary>
         /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Memory.MemoryFileProvider.ReadFileAsync']/summary" />
         /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Memory.MemoryFileProvider.ReadFileAsync']/summary" />
-        public Task<IVfsFile> ReadFileAsync(string path)
+        public Task<IReadableVfsFile> ReadReadableFileAsync(string path)
         {
             var normalized = VfsPathRules.Normalize(path);
 
@@ -120,7 +120,7 @@ public sealed class MemoryFileProvider(
                     normalized);
             }
 
-            return Task.FromResult<IVfsFile>(
+            return Task.FromResult<IReadableVfsFile>(
                 new VfsFileSnapshot(
                     name: VfsPathRules.GetName(normalized),
                     path: normalized,
@@ -163,7 +163,7 @@ public sealed class MemoryFileProvider(
         /// <summary>[EN] Documents this public package API member. [JA] GetDirectoryAsync を実行します。</summary>
         /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Memory.MemoryFileProvider.GetDirectoryAsync']/summary" />
         /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Memory.MemoryFileProvider.GetDirectoryAsync']/summary" />
-        public Task<IVfsDirectory> GetDirectoryAsync(string path)
+        public Task<INavigableVfsDirectory> GetNavigableDirectoryAsync(string path)
         {
             var normalized = VfsPathRules.Normalize(path);
 
@@ -199,7 +199,7 @@ public sealed class MemoryFileProvider(
                 })
                 .ToArray();
 
-            return Task.FromResult<IVfsDirectory>(
+            return Task.FromResult<INavigableVfsDirectory>(
                 new VfsDirectorySnapshot(
                     name: VfsPathRules.GetName(normalized),
                     path: normalized,

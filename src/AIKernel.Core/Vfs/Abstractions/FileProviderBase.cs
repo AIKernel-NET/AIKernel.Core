@@ -46,7 +46,7 @@ public abstract class FileProviderBase(
     /// <summary>[EN] Documents this public package API member. [JA] OpenSessionAsync を実行します。</summary>
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Abstractions.FileProviderBase.OpenSessionAsync']/summary" />
     /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Abstractions.FileProviderBase.OpenSessionAsync']/summary" />
-    public Task<IVfsSession> OpenSessionAsync(IVfsCredentials credentials)
+    public Task<IVfsSessionHandle> OpenSessionAsync(IVfsCredentials credentials)
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
@@ -82,5 +82,5 @@ public abstract class FileProviderBase(
     }
 
     /// <summary>EN: Executes the OpenSessionCoreAsync operation on the AIKernel public contract surface. JA: AIKernel の公開契約サーフェスで OpenSessionCoreAsync 操作を実行します。</summary>
-    protected abstract Task<IVfsSession> OpenSessionCoreAsync(string sessionId);
+    protected abstract Task<IVfsSessionHandle> OpenSessionCoreAsync(string sessionId);
 }

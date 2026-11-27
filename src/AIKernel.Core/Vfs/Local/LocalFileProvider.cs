@@ -73,7 +73,7 @@ public sealed class LocalFileProvider : FileProviderBase
     }
 
     /// <summary>EN: Executes the OpenSessionCoreAsync operation on the AIKernel public contract surface. JA: AIKernel の公開契約サーフェスで OpenSessionCoreAsync 操作を実行します。</summary>
-    protected override Task<IVfsSession> OpenSessionCoreAsync(string sessionId)
+    protected override Task<IVfsSessionHandle> OpenSessionCoreAsync(string sessionId)
     {
         // Provider が保持する Clock を LocalFileSession へ渡す。
         //
@@ -83,23 +83,20 @@ public sealed class LocalFileProvider : FileProviderBase
         //
         // そのため、Core が能動的に生成する時刻は IKernelClock から取得し、
         // 物理ファイルが既に持つタイムスタンプは「観測された事実」として使用する。
-        IVfsSession session = new LocalFileSession(
-            sessionId,
-            _rootPath,
-            _allowWrite,
-            Clock);
+        IVfsSessionHandle session = _allowWrite
+            ? new WritableLocalFileSession(sessionId, _rootPath, Clock)
+            : new LocalFileSession(sessionId, _rootPath, Clock);
 
         return Task.FromResult(session);
     }
 
-    private sealed class LocalFileSession(
+    private class LocalFileSession(
         string sessionId,
         string rootPath,
-        bool allowWrite,
-        IKernelClock clock) : IVfsSession
+        IKernelClock clock) : IReadableVfsSession, INavigableVfsSession, IQueryableVfsSession
     {
-        private readonly string _rootPath = rootPath ?? throw new ArgumentNullException(nameof(rootPath));
-        private readonly IKernelClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        protected readonly string _rootPath = rootPath ?? throw new ArgumentNullException(nameof(rootPath));
+        protected readonly IKernelClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
 
         /// <summary>[EN] Documents this public package API member. [JA] SessionId を実行します。</summary>
         /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.IsNullOrWhiteSpace']/summary" />
@@ -111,7 +108,7 @@ public sealed class LocalFileProvider : FileProviderBase
         /// <summary>[EN] Documents this public package API member. [JA] ReadFileAsync を実行します。</summary>
         /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.ReadFileAsync']/summary" />
         /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.ReadFileAsync']/summary" />
-        public async Task<IVfsFile> ReadFileAsync(string path)
+        public async Task<IReadableVfsFile> ReadReadableFileAsync(string path)
         {
             var normalized = path == "" ? "" : VfsPathRules.Normalize(path);
             if (normalized.Length == 0) throw new UnauthorizedAccessException("A VFS file path is required.");
@@ -144,52 +141,11 @@ public sealed class LocalFileProvider : FileProviderBase
                 });
         }
 
-        /// <summary>[EN] Documents this public package API member. [JA] WriteFileAsync を実行します。</summary>
-        /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.WriteFileAsync']/summary" />
-        /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.WriteFileAsync']/summary" />
-        public async Task WriteFileAsync(string path, byte[] content)
-        {
-            if (!allowWrite)
-            {
-                throw new UnauthorizedAccessException("Local VFS provider is read-only.");
-            }
-
-            ArgumentNullException.ThrowIfNull(content);
-
-            var normalized = path == "" ? "" : VfsPathRules.Normalize(path);
-            if (normalized.Length == 0) throw new UnauthorizedAccessException("A VFS file path is required.");
-            var fullPath = ResolveFilePath(normalized);
-            var directory = Path.GetDirectoryName(fullPath);
-
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var existed = File.Exists(fullPath);
-            var timestamp = _clock.Now.UtcDateTime;
-
-            await File.WriteAllBytesAsync(fullPath, content)
-                .ConfigureAwait(false);
-
-            // 時間の統治:
-            // File.WriteAllBytesAsync 後の LastWriteTimeUtc は通常 OS クロックにより設定される。
-            // そのままにすると、同じ書き込み操作でも実行タイミングにより snapshot が変わる。
-            //
-            // AIKernel.Core が能動的に発生させた書き込みについては、
-            // IKernelClock から取得した時刻を明示的に反映し、Replay とテストを安定させる。
-            if (!existed)
-            {
-                File.SetCreationTimeUtc(fullPath, timestamp);
-            }
-
-            File.SetLastWriteTimeUtc(fullPath, timestamp);
-        }
 
         /// <summary>[EN] Documents this public package API member. [JA] GetDirectoryAsync を実行します。</summary>
         /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.GetDirectoryAsync']/summary" />
         /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.GetDirectoryAsync']/summary" />
-        public Task<IVfsDirectory> GetDirectoryAsync(string path)
+        public Task<INavigableVfsDirectory> GetNavigableDirectoryAsync(string path)
         {
             var normalized = path == "" ? "" : VfsPathRules.Normalize(path);
             var fullPath = ResolveDirectoryPath(normalized);
@@ -233,7 +189,7 @@ public sealed class LocalFileProvider : FileProviderBase
                 })
                 .ToArray();
 
-            return Task.FromResult<IVfsDirectory>(
+            return Task.FromResult<INavigableVfsDirectory>(
                 new VfsDirectorySnapshot(
                     name: normalized.Length == 0 ? "/" : VfsPathRules.GetName(normalized),
                     path: normalized,
@@ -255,31 +211,6 @@ public sealed class LocalFileProvider : FileProviderBase
                 || Directory.Exists(fullPath));
         }
 
-        /// <summary>[EN] Documents this public package API member. [JA] DeleteAsync を実行します。</summary>
-        /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.DeleteAsync']/summary" />
-        /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.DeleteAsync']/summary" />
-        public Task DeleteAsync(string path)
-        {
-            if (!allowWrite)
-            {
-                throw new UnauthorizedAccessException("Local VFS provider is read-only.");
-            }
-
-            var fullPath = ResolvePath(path);
-            if (Path.GetRelativePath(_rootPath, fullPath) == ".")
-                throw new UnauthorizedAccessException("The VFS root cannot be deleted.");
-
-            if (File.Exists(fullPath))
-            {
-                File.Delete(fullPath);
-            }
-            else if (Directory.Exists(fullPath))
-            {
-                Directory.Delete(fullPath, recursive: true);
-            }
-
-            return Task.CompletedTask;
-        }
 
         /// <summary>[EN] Documents this public package API member. [JA] QueryAsync を実行します。</summary>
         /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.QueryAsync']/summary" />
@@ -317,7 +248,7 @@ public sealed class LocalFileProvider : FileProviderBase
             return ValueTask.CompletedTask;
         }
 
-        private string ResolveFilePath(string path)
+        protected string ResolveFilePath(string path)
         {
             return ResolvePath(path);
         }
@@ -327,7 +258,7 @@ public sealed class LocalFileProvider : FileProviderBase
             return ResolvePath(path);
         }
 
-        private string ResolvePath(string path)
+        protected string ResolvePath(string path)
         {
             var normalized = path == "" ? "" : VfsPathRules.Normalize(path);
 
@@ -423,6 +354,67 @@ public sealed class LocalFileProvider : FileProviderBase
         {
             var relative = Path.GetRelativePath(_rootPath, fullPath);
             return relative.Replace(Path.DirectorySeparatorChar, '/');
+        }
+    }
+    private sealed class WritableLocalFileSession(string id, string root, IKernelClock clock)
+        : LocalFileSession(id, root, clock), IWritableVfsSession, IDeletableVfsSession
+    {
+        /// <summary>[EN] Documents this public package API member. [JA] WriteFileAsync を実行します。</summary>
+        /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.WriteFileAsync']/summary" />
+        /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.WriteFileAsync']/summary" />
+        public async Task WriteFileAsync(string path, byte[] content)
+        {
+            ArgumentNullException.ThrowIfNull(content);
+
+            var normalized = path == "" ? "" : VfsPathRules.Normalize(path);
+            if (normalized.Length == 0) throw new UnauthorizedAccessException("A VFS file path is required.");
+            var fullPath = ResolveFilePath(normalized);
+            var directory = Path.GetDirectoryName(fullPath);
+
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var existed = File.Exists(fullPath);
+            var timestamp = _clock.Now.UtcDateTime;
+
+            await File.WriteAllBytesAsync(fullPath, content)
+                .ConfigureAwait(false);
+
+            // 時間の統治:
+            // File.WriteAllBytesAsync 後の LastWriteTimeUtc は通常 OS クロックにより設定される。
+            // そのままにすると、同じ書き込み操作でも実行タイミングにより snapshot が変わる。
+            //
+            // AIKernel.Core が能動的に発生させた書き込みについては、
+            // IKernelClock から取得した時刻を明示的に反映し、Replay とテストを安定させる。
+            if (!existed)
+            {
+                File.SetCreationTimeUtc(fullPath, timestamp);
+            }
+
+            File.SetLastWriteTimeUtc(fullPath, timestamp);
+        }
+
+        /// <summary>[EN] Documents this public package API member. [JA] DeleteAsync を実行します。</summary>
+        /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.DeleteAsync']/summary" />
+        /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Local.LocalFileProvider.DeleteAsync']/summary" />
+        public Task DeleteAsync(string path)
+        {
+            var fullPath = ResolvePath(path);
+            if (Path.GetRelativePath(_rootPath, fullPath) == ".")
+                throw new UnauthorizedAccessException("The VFS root cannot be deleted.");
+
+            if (File.Exists(fullPath))
+            {
+                File.Delete(fullPath);
+            }
+            else if (Directory.Exists(fullPath))
+            {
+                Directory.Delete(fullPath, recursive: true);
+            }
+
+            return Task.CompletedTask;
         }
     }
 }

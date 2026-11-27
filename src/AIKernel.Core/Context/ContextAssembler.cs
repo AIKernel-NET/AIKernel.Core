@@ -43,7 +43,7 @@ public sealed class ContextAssembler : IContextAssembler
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Context.ContextAssembler.AssembleAsync']/summary" />
     /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Context.ContextAssembler.AssembleAsync']/summary" />
     public async Task<IContextSnapshot> AssembleAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         ContextAssemblyRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -91,7 +91,7 @@ public sealed class ContextAssembler : IContextAssembler
     }
 
     private async Task LoadGraphAsync(
-        IVfsSession session,
+        IVfsSessionHandle session,
         RomId romId,
         RomId? parentRomId,
         string relationKind,
@@ -112,7 +112,12 @@ public sealed class ContextAssembler : IContextAssembler
             state.AddEdge(new RomContextEdge(parentRomId, romId, relationKind));
         }
 
-        if (state.IsLoaded(romId) || state.IsLoading(romId))
+        if (state.IsLoading(romId))
+        {
+            throw new ContextAssemblyException($"ROM dependency cycle detected. RomId='{romId.Value}'.");
+        }
+
+        if (state.IsLoaded(romId))
         {
             return;
         }

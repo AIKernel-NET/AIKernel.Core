@@ -27,7 +27,7 @@ public abstract class MemoryFileProviderContractTests
 
         // Assert
         Assert.NotNull(session);
-        Assert.IsAssignableFrom<IVfsSession>(session);
+        Assert.IsAssignableFrom<IVfsSessionHandle>(session);
         Assert.False(string.IsNullOrWhiteSpace(session.SessionId));
     }
 
@@ -68,10 +68,10 @@ public abstract class MemoryFileProviderContractTests
         var provider = CreateProvider();
         await using var session = await provider.OpenSessionAsync(CreateValidCredentials());
 
-        await session.WriteFileAsync("rom/a.md", "first"u8.ToArray());
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("rom/a.md", "first"u8.ToArray());
 
         // Act
-        var file = await session.ReadFileAsync("rom/a.md");
+        var file = await Assert.IsAssignableFrom<IReadableVfsSession>(session).ReadReadableFileAsync("rom/a.md");
         var firstBytes = await file.ReadAsync();
 
         firstBytes[0] = (byte)'X';
@@ -92,10 +92,10 @@ public abstract class MemoryFileProviderContractTests
         var bytes = "canonical"u8.ToArray();
 
         // Act
-        await session.WriteFileAsync("rom/a.md", bytes);
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("rom/a.md", bytes);
         bytes[0] = (byte)'X';
 
-        var file = await session.ReadFileAsync("rom/a.md");
+        var file = await Assert.IsAssignableFrom<IReadableVfsSession>(session).ReadReadableFileAsync("rom/a.md");
         var stored = await file.ReadAsync();
 
         // Assert

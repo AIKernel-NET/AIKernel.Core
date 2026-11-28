@@ -29,9 +29,9 @@ public sealed class VfsReplayClockTests
 
         await using var session = await provider.OpenSessionAsync(new TestVfsCredentials());
 
-        await session.WriteFileAsync("rom/a.md", "hello"u8.ToArray());
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("rom/a.md", "hello"u8.ToArray());
 
-        var file = await session.ReadFileAsync("rom/a.md");
+        var file = await Assert.IsAssignableFrom<IReadableVfsSession>(session).ReadReadableFileAsync("rom/a.md");
 
         Assert.Equal(fixedUtcNow.UtcDateTime, file.CreatedAt);
         Assert.Equal(fixedUtcNow.UtcDateTime, file.ModifiedAt);

@@ -52,8 +52,8 @@ public abstract class VfsProviderContractTests
         await using var session = await provider.OpenSessionAsync(CreateCredentials());
 
         // Act
-        var first = await session.ReadFileAsync(ExistingFilePath);
-        var second = await session.ReadFileAsync(ExistingFilePath);
+        var first = await Assert.IsAssignableFrom<IReadableVfsSession>(session).ReadReadableFileAsync(ExistingFilePath);
+        var second = await Assert.IsAssignableFrom<IReadableVfsSession>(session).ReadReadableFileAsync(ExistingFilePath);
 
         // Assert
         Assert.Equal(ExistingFileContent, await first.ReadAsync());
@@ -68,7 +68,7 @@ public abstract class VfsProviderContractTests
         await using var session = await provider.OpenSessionAsync(CreateCredentials());
 
         // Act
-        var file = await session.ReadFileAsync(ExistingFilePath);
+        var file = await Assert.IsAssignableFrom<IReadableVfsSession>(session).ReadReadableFileAsync(ExistingFilePath);
         var first = await file.ReadAsync();
         var second = await file.ReadAsync();
 
@@ -87,13 +87,12 @@ public abstract class VfsProviderContractTests
         // Act / Assert
         if (SupportsWrite)
         {
-            await session.WriteFileAsync("contract/new.txt", "new"u8.ToArray());
-            Assert.True(await session.ExistsAsync("contract/new.txt"));
+            await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("contract/new.txt", "new"u8.ToArray());
+            Assert.True(await Assert.IsAssignableFrom<IReadableVfsSession>(session).ExistsAsync("contract/new.txt"));
         }
         else
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                () => session.WriteFileAsync("contract/new.txt", "new"u8.ToArray()));
+            Assert.False(session is IWritableVfsSession);
         }
     }
 
@@ -107,14 +106,13 @@ public abstract class VfsProviderContractTests
         // Act / Assert
         if (SupportsDelete)
         {
-            await session.WriteFileAsync("contract/delete-me.txt", "x"u8.ToArray());
-            await session.DeleteAsync("contract/delete-me.txt");
-            Assert.False(await session.ExistsAsync("contract/delete-me.txt"));
+            await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("contract/delete-me.txt", "x"u8.ToArray());
+            await Assert.IsAssignableFrom<IDeletableVfsSession>(session).DeleteAsync("contract/delete-me.txt");
+            Assert.False(await Assert.IsAssignableFrom<IReadableVfsSession>(session).ExistsAsync("contract/delete-me.txt"));
         }
         else
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                () => session.DeleteAsync(ExistingFilePath));
+            Assert.False(session is IDeletableVfsSession);
         }
     }
 
@@ -125,6 +123,12 @@ public abstract class VfsProviderContractTests
         var provider = CreateProvider();
         await using var session = await provider.OpenSessionAsync(CreateCredentials());
 
+        if (!SupportsEntryQuery)
+        {
+            Assert.False(session is IQueryableVfsSession);
+            return;
+        }
+
         var query = new VfsEntryQuery(
             QueryType: "entries",
             Filters: null,
@@ -133,22 +137,15 @@ public abstract class VfsProviderContractTests
             Sort: null);
 
         // Act
-        var first = await session.QueryAsync(query);
-        var second = await session.QueryAsync(query);
+        var first = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(query);
+        var second = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(query);
 
         // Assert
-        if (SupportsEntryQuery)
-        {
-            Assert.True(first.IsSuccessful);
-            Assert.True(second.IsSuccessful);
-            Assert.Equal(
-                first.Rows.Select(x => x.Data["Path"]),
-                second.Rows.Select(x => x.Data["Path"]));
-        }
-        else
-        {
-            Assert.False(first.IsSuccessful);
-        }
+        Assert.True(first.IsSuccessful);
+        Assert.True(second.IsSuccessful);
+        Assert.Equal(
+            first.Rows.Select(x => x.Data["Path"]),
+            second.Rows.Select(x => x.Data["Path"]));
     }
 
     private sealed record VfsEntryQuery(

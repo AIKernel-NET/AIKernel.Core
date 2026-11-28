@@ -25,7 +25,7 @@ public sealed class ChatHistoryRomExporterTests
         Assert.Contains("sha256:", generated.Value, StringComparison.Ordinal);
 
         await using var session = await OpenSessionAsync();
-        await session.WriteFileAsync(
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync(
             "rom/chat-history/demo.md",
             System.Text.Encoding.UTF8.GetBytes(generated.Value!));
 
@@ -103,7 +103,7 @@ public sealed class ChatHistoryRomExporterTests
         Assert.NotEqual(first.Value, changed.Value);
     }
 
-    private static async Task<IVfsSession> OpenSessionAsync()
+    private static async Task<IVfsSessionHandle> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions

@@ -2,6 +2,11 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <PackageVersion>0.3.0</PackageVersion>
+    <Version>$(PackageVersion)</Version>
+    <FileVersion>0.3.0.0</FileVersion>
+    <InformationalVersion>$(PackageVersion)</InformationalVersion>
+    <PackageReleaseNotes>Targets the AIKernel 0.3.0 contracts for provider and VFS contract tests.</PackageReleaseNotes>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
@@ -29,9 +34,9 @@ JA: AIKernel.NET 実装向けの Contract Test ツールキットです。Provid
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="AIKernel.Dtos" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="AIKernel.Enums" Version="$(AIKernelContractPackageVersion)" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0]" />
+    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0]" />
+    <PackageReference Include="AIKernel.Enums" Version="[0.3.0]" />
     <PackageReference Include="YamlDotNet" Version="18.0.0" />
   </ItemGroup>
 

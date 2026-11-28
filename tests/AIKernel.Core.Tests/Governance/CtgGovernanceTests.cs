@@ -230,6 +230,36 @@ public sealed class CtgGovernanceTests
     }
 
     [Fact]
+    public async Task TrajectoryCarriesTheFourIndependentEvidenceHashesAcrossSerialization()
+    {
+        var hashes = new GovernanceEvidenceHashes(new string('a', 64), new string('b', 64),
+            "sha256:" + new string('c', 64), new string('d', 64));
+        var result = await CreateTrajectoryGateEvaluator().EvaluateAsync(
+            new TrajectoryGateRequest { OperationId = "trace-evidence", Steps = [], EvidenceHashes = hashes },
+            TestContext.Current.CancellationToken);
+        var json = System.Text.Json.JsonSerializer.Serialize(result.Trace);
+        var trace = System.Text.Json.JsonSerializer.Deserialize<GovernanceTrace>(json)!;
+        Assert.Equal(hashes.RomHash, trace.RomHash);
+        Assert.Equal(hashes.StateHash, trace.StateHash);
+        Assert.Equal(hashes.ActionHash, trace.ActionHash);
+        Assert.Equal(hashes.ReplayLogHash, trace.ReplayLogHash);
+        Assert.False(result.Accepted);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<GovernanceTrace>("{}")!.RomHash);
+    }
+
+    [Theory]
+    [InlineData("bad")]
+    [InlineData("sha256:")]
+    public async Task InvalidEvidenceHashRejectsTraceConstruction(string invalid)
+    {
+        string valid = new('0', 64);
+        var request = new TrajectoryGateRequest { OperationId = "invalid-evidence", Steps = [],
+            EvidenceHashes = new(valid, valid, invalid, valid) };
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await CreateTrajectoryGateEvaluator().EvaluateAsync(request, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task EvaluateAsync_EmptySteps_HaltsWithImplicitDeny()
     {
         var evaluator = CreateTrajectoryGateEvaluator();

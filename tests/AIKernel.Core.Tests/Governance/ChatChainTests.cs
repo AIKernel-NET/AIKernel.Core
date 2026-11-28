@@ -138,6 +138,29 @@ public sealed class ChatChainTests
         Assert.Equal("HASH_CHAIN_SIGNATURE_MISMATCH", result.Error);
     }
 
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    [InlineData("null", "null")]
+    public void Canonicalize_PreservesJsonStringsAndNulls(string? actor, string? body)
+    {
+        var turn = new ExternalTurn(actor!, body!, DateTime.UnixEpoch);
+        using var document = System.Text.Json.JsonDocument.Parse(new DefaultChatTurnCanonicalizer().Canonicalize(turn));
+        Assert.Equal(actor, document.RootElement.GetProperty("actor").GetString());
+        Assert.Equal(body, document.RootElement.GetProperty("body").GetString());
+    }
+
+    [Fact]
+    public void Canonicalize_PreservesNonNullChainHash()
+    {
+        var turn = new ChatTurn(" user ", " hello\r\nworld ", new DateTime(2026, 6, 5, 12, 0, 0, DateTimeKind.Utc));
+        var canonical = new DefaultChatTurnCanonicalizer().Canonicalize(turn);
+        Assert.Equal("sha256-chat-turn-v1:dbf32d7dd65e5f6e49f0bf1a780c8534152b20268c40d970d29af30c875d46c3", new Sha256ChatTurnSemanticHasher().ComputeHash(canonical, string.Empty));
+    }
+
+    private sealed record ExternalTurn(string Actor, string Body, DateTime Timestamp) : IChatTurn;
+
     private static async Task<HashChainNode> CreateNodeAsync(
         IChatTurnCanonicalizer canonicalizer,
         IChatTurnSemanticHasher hasher,

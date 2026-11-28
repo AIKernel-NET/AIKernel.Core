@@ -307,6 +307,44 @@ public sealed class GgufExpansionTests
         Assert.Throws<ArgumentOutOfRangeException>(()=>GgufModelInspector.Inspect(truncated.Path,new(){MaximumEntries=0}));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    public void DirectoryReadsCompleteUtf8TextAcrossShortReads(int length)
+    {
+        string value = length == 0 ? "" : new string('x', length - 3) + "雪";
+        using var stream = new ShortReadStream(Fixture.Header(value, []));
+        Assert.Equal(value, GgufDirectory.Read(stream).Metadata["general.architecture"]);
+    }
+
+    [Fact]
+    public void DirectoryRetainsStrictUtf8Validation()
+    {
+        byte[] header = Fixture.Header("strict", []);
+        header[header.AsSpan().IndexOf("strict"u8)] = 0xff;
+        using var stream = new ShortReadStream(header);
+        Assert.Throws<DecoderFallbackException>(() => GgufDirectory.Read(stream));
+    }
+
+    [Fact]
+    public void BpeDecodesAWholeTokenOrOmitsItIfACharacterIsOutsideTheAlphabet()
+    {
+        int next = 256;
+        var tokens = Enumerable.Range(0, 256).Select(b =>
+            ((char)(b is >= 33 and <= 126 or >= 161 and <= 172 or >= 174 and <= 255
+                ? b : next++)).ToString()).Concat(["ab", "a雪", ""]).ToArray();
+        var bpe = new GgufByteBpe(tokens, ["a b"]);
+        Assert.Equal("ab ab", bpe.Decode([256, 257, 258, 32, 97, 98]));
+        Assert.Equal("雪", bpe.Decode(Encoding.UTF8.GetBytes("雪").Select(b => (int)b)));
+    }
+
+    private sealed class ShortReadStream(byte[] contents) : MemoryStream(contents)
+    {
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(3, buffer.Length)]);
+    }
+
     private sealed record Spec(string Name,int[] Shape,int Type,long Offset,byte[] Data);
     private sealed class Fixture : IDisposable
     {

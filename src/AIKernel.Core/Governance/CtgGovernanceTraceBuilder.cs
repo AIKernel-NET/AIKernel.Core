@@ -145,12 +145,13 @@ public sealed class CtgGovernanceTraceBuilder
         ArgumentNullException.ThrowIfNull(steps);
         ArgumentNullException.ThrowIfNull(trajectoryInput);
 
+        string? replayDigest = null;
         if (evidenceHashes is not null)
         {
             ValidateSha256(evidenceHashes.RomHash);
             ValidateSha256(evidenceHashes.StateHash);
             ValidateSha256(evidenceHashes.ActionHash);
-            ValidateSha256(evidenceHashes.ReplayLogHash);
+            replayDigest = NormalizeReplayDigest(evidenceHashes.ReplayLogHash);
         }
 
         var now = _clock.Now;
@@ -160,7 +161,7 @@ public sealed class CtgGovernanceTraceBuilder
             RomHash = evidenceHashes?.RomHash,
             StateHash = evidenceHashes?.StateHash,
             ActionHash = evidenceHashes?.ActionHash,
-            ReplayLogHash = evidenceHashes?.ReplayLogHash,
+            ReplayLogHash = replayDigest,
             TraceId = traceId ?? string.Empty,
             Steps = steps,
             TrajectoryInput = trajectoryInput,
@@ -172,6 +173,18 @@ public sealed class CtgGovernanceTraceBuilder
             CompletedAt = now,
             Metadata = metadata ?? new Dictionary<string, string>(StringComparer.Ordinal)
         };
+    }
+
+    // ResultStep identities carry a domain prefix. Trace fields use lowercase SHA-256 hex.
+    private static string NormalizeReplayDigest(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        const string domain = "replay:sha256:";
+        var hex = value.StartsWith(domain, StringComparison.Ordinal) ? value[domain.Length..]
+            : value.StartsWith("sha256:", StringComparison.Ordinal) ? value[7..] : value;
+        if (hex.Length != 64 || hex.AsSpan().ContainsAnyExcept("0123456789abcdefABCDEF"))
+            throw new ArgumentException("Expected a SHA-256 replay reference.", nameof(value));
+        return hex.ToLowerInvariant();
     }
 
     private static void ValidateSha256(string value)

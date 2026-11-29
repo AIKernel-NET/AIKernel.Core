@@ -9,7 +9,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>aikernel-logo128x128.png</PackageIcon>
     <Description>AIKernel v1 provider placement scheduler and deterministic score validation.</Description>
-    <PackageReleaseNotes>Targets the AIKernel 0.3.0 kernel and placement contracts.</PackageReleaseNotes>
+    <PackageReleaseNotes>Uses the pinned AIKernel 0.3.0 dependency set. Targets the AIKernel 0.3.0 kernel and placement contracts.</PackageReleaseNotes>
     <PackageTags>aikernel;kernel;provider;placement</PackageTags>
   </PropertyGroup>
   <ItemGroup>

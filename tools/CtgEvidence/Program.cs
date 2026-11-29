@@ -1,3 +1,4 @@
+using CtgEvidence;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AIKernel.Dtos.Governance;
@@ -28,11 +29,11 @@ var request=new CouncilEvaluationRequest
 };
 var requirements=item.GetProperty("hostRequirements").EnumerateObject().ToDictionary(p=>p.Name,
     p=>Enum.Parse<BonsaiCtgEvidenceAvailability>(p.Value.GetString()!));
+var expectedGate = item.GetProperty("expectedGate").GetBoolean();
+using var archive = new EvidenceArchive(args[3]);
 var result=await evaluator.EvaluateProposalTraceAsync(request,item.GetProperty("proposal").GetString()!,
-    new(requirements),args[3]);
+    new(requirements),archive.StagingRoot);
 if (!result.IsSuccess) throw new InvalidOperationException(result.Error!.Message);
 var trace=result.Value!;
-if(trace.Accepted!=item.GetProperty("expectedGate").GetBoolean())throw new InvalidDataException("Unexpected decision.");
-var dir=Path.Combine(args[3], trace.Metadata["evidence.id"]);
-File.WriteAllBytes(Path.Combine(dir,"trace.json"),JsonSerializer.SerializeToUtf8Bytes(trace));
+var dir = archive.Commit(trace, expectedGate);
 Console.WriteLine($"{dir} {trace.DecisionKind} {trace.ReplayLogHash}");

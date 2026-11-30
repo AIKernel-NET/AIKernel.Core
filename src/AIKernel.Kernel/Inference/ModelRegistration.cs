@@ -51,16 +51,12 @@ internal static class ModelPlacement
 {
     internal static DenseModelSession OpenDense(DenseCheckpoint checkpoint, int threads, int context,
         GgufMemoryOptions? memory, long budget)
-    {
-        var placement = Select(checkpoint.Path, memory, budget, allowVulkan: true);
-        return new(checkpoint, threads, context, placement.Ordinal, budget, vulkan: placement.Vulkan,
-            instructionSet: "auto", memory: memory);
-    }
+        => DenseDispatch.Open(checkpoint, threads, context, memory, budget);
 
     internal static GemmaTextSession OpenGemma(string path, int threads, int context,
         GgufMemoryOptions? memory, long budget)
     {
-        var placement = Select(path, memory, budget, allowVulkan: false);
+        var placement = Select(path, memory, budget);
         var execution = new Gemma4ExecutionOptions
         {
             Backend = placement.Ordinal.HasValue ? Gemma4Backend.CudaResident : Gemma4Backend.Auto,
@@ -77,25 +73,12 @@ internal static class ModelPlacement
             SwapDirectory = memory.SwapDirectory
         };
 
-    private static (int? Ordinal, bool Vulkan) Select(string path, GgufMemoryOptions? memory, long budget, bool allowVulkan)
+    private static (int? Ordinal, bool Vulkan) Select(string path, GgufMemoryOptions? memory, long budget)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(budget);
         if (memory is not null || budget == 0 || new FileInfo(path).Length > budget) return (null, false);
         var devices = CudaVirtualMemoryDevice.GetDeviceCount();
         if (devices.IsSuccess && devices.Value > 0) return (0, false);
-        return allowVulkan ? FindVulkan() : (null, false);
-    }
-
-    private static (int? Ordinal, bool Vulkan) FindVulkan()
-    {
-        try
-        {
-            var device = VulkanQuantizedMatrix.Enumerate().FirstOrDefault();
-            return (device?.Ordinal, device is not null);
-        }
-        catch (Exception error) when (error is DllNotFoundException or NotSupportedException)
-        {
-            return (null, false);
-        }
+        return (null, false);
     }
 }

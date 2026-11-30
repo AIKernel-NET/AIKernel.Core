@@ -1,0 +1,38 @@
+{
+  "acceptedWeights": {
+    "3d7c6c90dd98717a203adb22d5eacd2581850e40aa5327e144b97766cae5f7e3": {
+      "source": "prism-ml/Bonsai-1.7B-unpacked@a7f720bd688d7563714f3118edd97b83d06f0615/config.json",
+      "configSha256": "a9e37c13a2315353ae3fad3f33759e506598cf57b52abeae50d5318b7dd147fb",
+      "epsilon": 1e-06,
+      "ropeTheta": 1000000,
+      "valuesSha256": "ed16a0026fab27592a42c433ed80f5b5b0acd7ea58682a63a1b9f57c715ccaa1"
+    }
+  },
+  "valuesEncoding": "SHA-256 of IEEE 754 binary32 little-endian: epsilon followed by ropeTheta.",
+  "deferredFixture": {
+    "status": "on-hold",
+    "sourceWeightsSha256": "3d7c6c90dd98717a203adb22d5eacd2581850e40aa5327e144b97766cae5f7e3",
+    "removeMetadataKeys": [
+      "qwen3.attention.layer_norm_rms_epsilon",
+      "qwen3.rope.freq_base"
+    ],
+    "requiredFormatChanges": {
+      "metadataCount": {
+        "offset": 16,
+        "from": 32,
+        "to": 30
+      },
+      "alignmentPadding": {
+        "alignmentBytes": 32,
+        "fromBytes": 29,
+        "toBytes": 23
+      }
+    },
+    "acceptance": {
+      "tensorCount": 310,
+      "tensorDefinitions": "byte-identical",
+      "tensorPayload": "byte-identical"
+    },
+    "authorDecision": "2026-11-26"
+  }
+}

@@ -9,7 +9,7 @@ internal sealed class SnapshotWeights : IDenseModelWeights
     public int VocabularySize => Embedding.Rows;
     public float[] FinalNorm { get; }
     public DenseLayer[] Layers { get; }
-    public QwenTokenizer Tokenizer { get; }
+    public IDenseChatTokenizer Tokenizer { get; }
     public (float[] Frequencies, float Amplitude) Rotary { get; }
     public long Length => store.Length;
     public long? BackingBytesRead => store.Reads;
@@ -18,12 +18,12 @@ internal sealed class SnapshotWeights : IDenseModelWeights
 
     internal static SnapshotWeights Open(string path, DenseRegistrationDocument profile, int context, GgufMemoryOptions? budget)
     {
-        using var files = SnapshotFiles.Open(path, profile);
-        var tensors = profile.ReaderId == "onnx" ? SnapshotTensors.ReadOnnx(files) : SnapshotTensors.ReadSafe(files);
+        using var files = SnapshotSource.Open(path, profile);
+        var tensors = SnapshotSource.Tensors(files, profile.ReaderId);
         var storage = new SnapshotMatrixStore();
         try
         {
-            var roles = new SnapshotRoles(tensors, storage);
+            var roles = SnapshotRoles.Bind(tensors, storage, profile.ModelId);
             var result = new SnapshotWeights(files, roles, SnapshotShape.Read(files, profile.Shape, context), storage);
             storage.Seal(budget);
             return result;
@@ -35,7 +35,7 @@ internal sealed class SnapshotWeights : IDenseModelWeights
     {
         store = storage;
         Shape = snapshot.Shape;
-        Tokenizer = SnapshotTokenizer.Create(files);
+        Tokenizer = SnapshotFamily.Tokenizer(files);
         Rotary = snapshot.Rotary();
         Embedding = binder.Embedding(snapshot.Vocabulary, Shape.Width);
         FinalNorm = binder.Vector("model.norm.weight",Shape.Width);
@@ -50,8 +50,11 @@ internal sealed class SnapshotWeights : IDenseModelWeights
     public void Dispose() => store.Dispose();
 }
 
-internal sealed class SnapshotRoles(Dictionary<string, TensorSlice> tensors, SnapshotMatrixStore store)
+internal class SnapshotRoles(Dictionary<string, TensorSlice> tensors, SnapshotMatrixStore store)
 {
+    internal static SnapshotRoles Bind(Dictionary<string, TensorSlice> tensors, SnapshotMatrixStore store, string modelId) =>
+        modelId == SnapshotFamily.SmolId ? new SmolRoles(tensors, store) : new SnapshotRoles(tensors, store);
+
     internal DenseLayer[] Layers(Qwen3ModelDefinition shape) => Enumerable.Range(0,shape.LayerCount).Select(i=>Layer(i,shape)).ToArray();
     private TensorSlice Take(string name,int rows,int columns)
     {
@@ -59,24 +62,14 @@ internal sealed class SnapshotRoles(Dictionary<string, TensorSlice> tensors, Sna
             throw new InvalidDataException("Missing tensor or invalid dimensions: " + name);
         return slice;
     }
-    internal float[] Vector(string name,int width) => Take(name,1,width).Materialize();
+    internal virtual float[] Vector(string name,int width) => Take(name,1,width).Materialize();
     internal ModelTensor Embedding(int rows,int cols)
     {
         var embedding = Take("model.embed_tokens.weight",rows,cols);
         if (tensors.ContainsKey("lm_head.weight")) RequireTied(embedding,Take("lm_head.weight",rows,cols));
         return store.Add(embedding);
     }
-    private static void RequireTied(TensorSlice a, TensorSlice b)
-    {
-        if (a.Bfloat != b.Bfloat) throw new InvalidDataException("Tied tensor type mismatch.");
-        var left = new byte[65536]; var right = new byte[left.Length];
-        for (long pos=0;pos<a.Bytes;pos+=left.Length)
-        {
-            int n=(int)Math.Min(left.Length,a.Bytes-pos);
-            a.ReadExactly(left.AsSpan(0,n),a.Offset+pos); b.ReadExactly(right.AsSpan(0,n),b.Offset+pos);
-            if (!left.AsSpan(0,n).SequenceEqual(right.AsSpan(0,n))) throw new InvalidDataException("Tied weights differ.");
-        }
-    }
+    private static void RequireTied(TensorSlice a, TensorSlice b) => SnapshotValidation.RequireTied(a,b);
     internal DenseLayer Layer(int layer,Qwen3ModelDefinition s)
     {
         string prefix = $"model.layers.{layer}.";

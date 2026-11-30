@@ -6,7 +6,7 @@ internal sealed class Qwen3Workspace : IDisposable
 {
     internal readonly float[] X,Normal,Q,K,V,Attention,Projected,Gate,Up,Logits,RopeCos,RopeSin;
     internal readonly float[][] Keys,Values,Scores;
-    internal readonly ParallelOptions Options=new();
+    internal readonly ParallelOptions Options=new DenseKernelOptions();
     private readonly float[][] scratch;
     private readonly int kvSize,context;
     internal int UsedTokens {get;private set;}
@@ -23,9 +23,10 @@ internal sealed class Qwen3Workspace : IDisposable
         Values=Enumerable.Range(0,layers).Select(_=>new float[context*kvSize]).ToArray();
         Scores=Enumerable.Range(0,heads).Select(_=>new float[context]).ToArray();
     }
-    internal Qwen3Workspace Acquire(CancellationToken token,int threads)
+    internal Qwen3Workspace Acquire(CancellationToken token,int threads,string requested = "auto")
     {
         if(InUse)throw new InvalidOperationException("Inference workspace is already leased.");
+        ((DenseKernelOptions)Options).AllowDemotion = requested == "q8-auto";
         InUse=true;Options.CancellationToken=token;Options.MaxDegreeOfParallelism=threads;return this;
     }
     internal void MarkUsed(int tokens)

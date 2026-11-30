@@ -11,21 +11,21 @@ public sealed class DenseModelRegistration : IModelRegistration<DenseModelSessio
 {
     internal readonly DenseRegistrationDocument _document;
 
-    private DenseModelRegistration(DenseRegistrationDocument document) => _document = document;
+    internal DenseModelRegistration(DenseRegistrationDocument document) => _document = document;
 
     /// <summary>Parses a complete registration or resolves a named profile within a host-supplied catalog.</summary>
     public static DenseModelRegistration Parse(string json, string registeredModelId)
         => new(ProfileReader.ReadVerified(json, registeredModelId));
 
     /// <summary>Opens and verifies the registered model before making it available for requests.</summary>
-    [Obsolete("Use OpenSession instead. Open will be removed in 0.4.", false)]
+    [Obsolete("Use DenseModelRegistration.OpenSession(...). Open will be removed in 0.4.0.", false)]
     public Qwen3CpuModel Open(string path, int threads, int context, GgufMemoryOptions? memory = null)
         => new(this, path, threads, context, memory);
 
     /// <inheritdoc />
     public DenseModelSession OpenSession(string path, int threads = 4, int context = 1024,
         GgufMemoryOptions? memory = null, long? deviceBudgetBytes = null)
-        => SnapshotRegistration.OpenSession(this, path, threads, context, memory, deviceBudgetBytes);
+        => MountedDense.OpenPinned(this, path, threads, context, memory, deviceBudgetBytes);
 
     /// <summary>Uses the Kernel's configured device allocation budget.</summary>
     public DenseModelSession OpenSession(string path, int threads, int context, GgufMemoryOptions? memory)
@@ -43,7 +43,7 @@ public sealed class DenseModelRegistration : IModelRegistration<DenseModelSessio
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-internal sealed record DenseRegistrationDocument(string ModelId, string Version, string ReaderId, string TokenizerVersion,
+internal record DenseRegistrationDocument(string ModelId, string Version, string ReaderId, string TokenizerVersion,
     string WeightsSha256, string TokenizerSha256, DenseRegistrationShape Shape)
 {
     internal void Validate(string registeredModelId)

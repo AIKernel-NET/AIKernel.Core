@@ -109,7 +109,7 @@ internal enum BonsaiCtgResponseMode
 
 /// <summary>Evaluates the three governance council roles using a single pinned Bonsai 1.7B model.
 /// The host owns authorization and supplies the observations for the proposed operation.</summary>
-public sealed class BonsaiCtgCouncilEvaluator : ICouncilEvaluator,IDisposable
+public sealed partial class BonsaiCtgCouncilEvaluator : ICouncilEvaluator,IDisposable
 {
     private static readonly CouncilKind[] Councils=[CouncilKind.Logos,CouncilKind.Ethos,CouncilKind.Pathos];
     // Keep natural-language facts readable while still escaping HTML/model-control delimiters.
@@ -234,7 +234,7 @@ public sealed class BonsaiCtgCouncilEvaluator : ICouncilEvaluator,IDisposable
         return EvaluateCoreAsync(request,proposal,true,cancellationToken,evidence);
     }
     private async ValueTask<CouncilEvaluationResult> EvaluateCoreAsync(CouncilEvaluationRequest request,string? proposal,bool separated,CancellationToken cancellationToken,
-        BonsaiCtgEvidenceRequirements? evidence=null)
+        BonsaiCtgEvidenceRequirements? evidence=null, Action<string,string>? captureInputs=null)
     {
         ArgumentNullException.ThrowIfNull(request);cancellationToken.ThrowIfCancellationRequested();
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -303,6 +303,7 @@ public sealed class BonsaiCtgCouncilEvaluator : ICouncilEvaluator,IDisposable
             if(separated)
             {
                 metadata["proposal.sha256"]=Hash(proposalJson!);
+                captureInputs?.Invoke(facts,proposalJson!);
                 metadata["evaluation_input.sha256"]=Hash(JsonSerializer.Serialize(new{proposal,supportingFacts=inputFacts},FactsJson));
             }
             if(evidence is not null)

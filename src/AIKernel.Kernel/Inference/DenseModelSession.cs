@@ -7,13 +7,14 @@ namespace AIKernel.Kernel.Inference;
 /// <summary>A dense transformer using immutable mapped Q1_0 weights and private request state.</summary>
 public class DenseModelSession : IModelSession
 {
+    internal string? RegisteredModelId;
     internal readonly IDenseModelWeights file;
     internal Action<float[]>? LogitsObserver;
     internal readonly IMatrixOffload? gpu;
     private readonly bool quantizeGpuActivations;
     private readonly bool preserveQ8Arithmetic;
     private readonly bool profileEnabled=Environment.GetEnvironmentVariable("AIKERNEL_INFERENCE_PROFILE")=="1";
-    private readonly QwenTokenizer tokenizer;
+    private readonly IDenseChatTokenizer tokenizer;
     private readonly ModelTensor embedding, output;
     private readonly DenseLayer[] layers;
     private readonly TextGraph graph;
@@ -76,8 +77,7 @@ public class DenseModelSession : IModelSession
 
     private static string ResolveHostKernel(string? requested, out string selected)
     {
-        selected = requested ?? Environment.GetEnvironmentVariable("AIKERNEL_CPU_GEMV") ?? "auto";
-        if (selected.Length == 0) selected = "auto";
+        selected = QuantizedCpuMatrix.Requested(requested);
         return QuantizedCpuMatrix.Resolve(selected);
     }
 
@@ -377,8 +377,8 @@ public class DenseModelSession : IModelSession
                 Multiply(l.V,s.Normal,s.V,s.Options,selectedBackend,profile,prepared);
             }
             stage=profile?.Start()??0;
-            for(int h=0;h<heads;h++)Norm(s.Q.AsSpan(h*headSize,headSize),l.QNorm,s.Q.AsSpan(h*headSize,headSize),epsilon);
-            for(int h=0;h<kvHeads;h++)Norm(s.K.AsSpan(h*headSize,headSize),l.KNorm,s.K.AsSpan(h*headSize,headSize),epsilon);
+            NormalizeHeads(s.Q, l.QNorm);
+            NormalizeHeads(s.K, l.KNorm);
             profile?.Add(InferenceStage.Normalization,stage);
             stage=profile?.Start()??0;
             s.Rotate(s.Q,heads,headSize);s.Rotate(s.K,kvHeads,headSize);
@@ -410,8 +410,18 @@ public class DenseModelSession : IModelSession
         Norm(s.X,finalNorm,s.Normal,epsilon);
         profile?.Add(InferenceStage.Normalization,stage);
     }
+    private void NormalizeHeads(float[] tensor, float[] weights)
+    {
+        if (weights.Length == 0) return;
+        for (int offset = 0; offset < tensor.Length; offset += headSize)
+        {
+            var head = tensor.AsSpan(offset, headSize);
+            Norm(head, weights, head, epsilon);
+        }
+    }
     private Qwen3Workspace AcquireWorkspace(CancellationToken token)
-        =>(workspace??=new(width,hidden,querySize,kvSize,heads,headSize,file.VocabularySize,layers.Length,context)).Acquire(token,threads);
+        => (workspace ??= new(width,hidden,querySize,kvSize,heads,headSize,file.VocabularySize,layers.Length,context))
+            .Acquire(token, threads, requestedInstructionSet);
     private void Norm(ReadOnlySpan<float> x, ReadOnlySpan<float> weights, Span<float> output, float epsilon)
         => DenseAttentionKernel.Normalize(x, weights, output, epsilon, preserveQ8Arithmetic);
     /// <summary>Dispose only after active requests have stopped.</summary>

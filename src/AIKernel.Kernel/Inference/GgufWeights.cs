@@ -38,23 +38,40 @@ internal sealed unsafe class GgufWeights : IDisposable
     internal GgufWeights(string path, bool mapTensorData = true)
         : this(File.OpenRead(path), mapTensorData) { }
 
-    internal GgufWeights(FileStream stream, bool mapTensorData)
+    internal GgufWeights(FileStream stream, bool mapTensorData) : this(stream, mapTensorData, null) { }
+
+    internal GgufWeights(FileStream stream, bool mapTensorData, GgufDirectory? verified)
     {
         try
         {
-            var directory=GgufDirectory.Read(stream);
+            var directory = verified ?? GgufDirectory.Read(stream);
             Length=directory.Length;Parameters=directory.Parameters;Metadata=directory.Metadata;Tensors=directory.Tensors;
             if (!mapTensorData)
             {
                 directReads = stream;
                 return;
             }
-            map=MemoryMappedFile.CreateFromFile(stream,null,0,MemoryMappedFileAccess.Read,HandleInheritability.None,true);
-            try {view=map.CreateViewAccessor(0,0,MemoryMappedFileAccess.Read);view.SafeMemoryMappedViewHandle.AcquirePointer(ref address);}
-            catch {map.Dispose();throw;}
+            view = MapReadOnly(stream, out map, ref address);
         }
         finally { if (directReads is null) stream.Dispose(); }
     }
+
+    private static MemoryMappedViewAccessor MapReadOnly(FileStream stream, out MemoryMappedFile mapping, ref byte* pointer)
+    {
+        mapping = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, true);
+        try
+        {
+            var accessor = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+            try
+            {
+                accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+                return accessor;
+            }
+            catch { accessor.Dispose(); throw; }
+        }
+        catch { mapping.Dispose(); throw; }
+    }
+
     internal Microsoft.Win32.SafeHandles.SafeFileHandle? BackingHandle => directReads?.SafeFileHandle;
     internal int Int(string name,int fallback=-1)=>Metadata.TryGetValue(name,out var v)?Convert.ToInt32(v,System.Globalization.CultureInfo.InvariantCulture):fallback;
     internal float Float(string name,float fallback)=>Metadata.TryGetValue(name,out var v)?Convert.ToSingle(v,System.Globalization.CultureInfo.InvariantCulture):fallback;
@@ -66,13 +83,14 @@ internal sealed unsafe class GgufWeights : IDisposable
     internal byte* BytesAt(long offset, int length)
     {
         ObjectDisposedException.ThrowIf(address==null,this);
-        if (offset < 0 || length < 0 || offset > Length || length > Length - offset)throw new ArgumentOutOfRangeException(nameof(offset));
+        // Unsigned bounds reject negative inputs before the remaining byte count is used.
+        if ((ulong)offset > (ulong)Length || (ulong)(long)length > (ulong)(Length - offset))throw new ArgumentOutOfRangeException(nameof(offset));
         return address + view!.PointerOffset + offset;
     }
     internal byte* Pointer(Tensor t)
     {
         ObjectDisposedException.ThrowIf(address==null,this);
-        if(t.Offset<0||t.Offset>Length||t.ByteLength>Length-t.Offset)throw new InvalidDataException("Tensor view outside file bounds.");
+        if((ulong)t.Offset > (ulong)Length || t.ByteLength > Length - t.Offset)throw new InvalidDataException("Tensor view outside file bounds.");
         return address+view!.PointerOffset+t.Offset;
     }
     // Small immutable parameters retained by the graph, including the per-expert biases.

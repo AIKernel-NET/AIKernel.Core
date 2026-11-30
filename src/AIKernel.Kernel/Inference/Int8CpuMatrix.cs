@@ -27,10 +27,17 @@ internal static unsafe class Int8CpuMatrix
     internal static bool IsRoundedFloatBackend(string backend)=>backend is "avx-q8" or "avx2-q8" or "avx512-q8";
     internal static List<string> Candidates(bool includeAmx=true)
     {
-        var list=new List<string>{"scalar-q8"};uint flags=Capabilities.Value;
-        if(System.Runtime.Intrinsics.X86.Avx.IsSupported)list.Add("avx-q8");
-        if(System.Runtime.Intrinsics.X86.Avx2.IsSupported&&System.Runtime.Intrinsics.X86.Fma.IsSupported)list.Add("avx2-q8");
-        if(System.Runtime.Intrinsics.X86.Avx512F.IsSupported)list.Add("avx512-q8");
+        return Candidates(System.Runtime.Intrinsics.X86.Avx.IsSupported,
+            System.Runtime.Intrinsics.X86.Avx2.IsSupported && System.Runtime.Intrinsics.X86.Fma.IsSupported,
+            System.Runtime.Intrinsics.X86.Avx512F.IsSupported, Capabilities.Value, includeAmx);
+    }
+
+    internal static List<string> Candidates(bool avx, bool avx2Fma, bool avx512F, uint flags, bool includeAmx)
+    {
+        var list=new List<string>{"scalar-q8"};
+        if(avx)list.Add("avx-q8");
+        if(avx2Fma)list.Add("avx2-q8");
+        if(avx512F)list.Add("avx512-q8");
         if((flags&8)!=0)list.Add("avx2-int8-q8");
         if((flags&1)!=0)list.Add("avx-vnni-q8");
         if((flags&2)!=0)list.Add("avx512-vnni-q8");

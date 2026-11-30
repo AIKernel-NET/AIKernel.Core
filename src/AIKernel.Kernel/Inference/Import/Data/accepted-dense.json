@@ -1,0 +1,24 @@
+{
+  "snapshots": {
+    "400d01b2a1bd609dbc3194f5187e0fccae3c656ca3dd2fde0d7ab8cdccbb4afe": {
+      "revision": "79346d370dfae34801d26993fda9ae2372900fd0",
+      "reader": "onnx",
+      "id": "qwen3-0.6b",
+      "primary": "0a8f1cfe531fc7b15d26db55090f0667863f0c62c952dff128cf23cd421e3fbc",
+      "external": "e0927a7de2fe7c2a9b50a121905cf2edda78fb2900c85c1790db98188bbfe4be"
+    },
+    "d2a315d4ca46d73b53ef973f5eda2561daf90a848e07779fac19ce9761f714be": {
+      "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+      "reader": "safetensors",
+      "id": "qwen3-0.6b",
+      "primary": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b"
+    },
+    "ce815ff672614bf9518fccf70fffb9ae6b01624774830932207663d4206271a0": {
+      "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "reader": "safetensors",
+      "id": "smollm2-135m-instruct",
+      "primary": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c"
+    }
+  },
+  "tensorSetFp32": "c801f4ba1b324d1f2830ef6cb1171fac592e0900ae832df408206c137d53a993"
+}

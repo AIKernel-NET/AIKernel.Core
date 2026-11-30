@@ -16,7 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" />
+    <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" Condition="'$(UseReleasedCore)' != 'true'" />
+    <PackageReference Include="AIKernel.Core" Version="[0.3.0]" Condition="'$(UseReleasedCore)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

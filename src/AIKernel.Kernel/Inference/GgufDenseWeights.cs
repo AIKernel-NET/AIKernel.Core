@@ -28,25 +28,13 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     }
 
     private static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration)
-    {
-        var stream = File.OpenRead(path);
-        try
-        {
-            registration?.CheckWeights(stream);
-            return new GgufWeights(stream, map);
-        }
-        catch
-        {
-            stream.Dispose();
-            throw;
-        }
-    }
+        => MountedGguf.OpenFile(path, map, registration);
 
     private GgufDenseWeights(GgufWeights file, Qwen3ModelDefinition shape)
     {
         _file = file;
         Shape = shape;
-        Tokenizer = new(file);
+        Tokenizer = IDenseChatTokenizer.FromGguf(file);
         Rotary = ReadRotary(file, shape.HeadSize);
         Embedding = Matrix("token_embd.weight", VocabularySize, shape.Width);
         Output = file.ContainsOutput() ? Matrix("output.weight", VocabularySize, shape.Width) : Embedding;
@@ -72,10 +60,10 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
         => memory.OpenDense(path, Backings, _file);
 
     private IMatrixOffload OpenDevice(int device, long budget, bool vulkan, CudaQ8Kernel? kernel)
-        => vulkan ? new VulkanQuantizedMatrix(_file, device, budget) : new CudaQuantizedMatrix(_file, device, budget, kernel);
+        => DenseDevices.Open(_file, device, budget, vulkan, kernel);
 
     public Qwen3ModelDefinition Shape { get; }
-    public QwenTokenizer Tokenizer { get; }
+    public IDenseChatTokenizer Tokenizer { get; }
     public ModelTensor Embedding { get; }
     public ModelTensor Output { get; }
     public DenseLayer[] Layers { get; }

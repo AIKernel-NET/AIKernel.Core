@@ -9,6 +9,7 @@ internal sealed class ModelMount : IDisposable
     private readonly Dictionary<string, MountFile> files = new(StringComparer.Ordinal);
     private readonly string? blobs;
     internal string Root { get; }
+    internal string? HuggingFaceRevision => blobs is null ? null : Path.GetFileName(Root).ToLowerInvariant();
     internal string Primary { get; set; } = string.Empty;
     internal MountFile PrimaryFile => files[Primary];
     internal IReadOnlyDictionary<string, MountFile> Files => files;

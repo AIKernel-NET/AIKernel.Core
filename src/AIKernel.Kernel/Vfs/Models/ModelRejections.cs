@@ -7,6 +7,13 @@ internal sealed class ModelRejections(Action<string, string>? notify)
     internal const string Digest = "AIKernel.WeightsSha256";
     private Exception? firstDetailed;
 
+    internal static InvalidDataException Reject(string code, string message)
+    {
+        var error = new InvalidDataException(message);
+        error.Data[Reason] = code;
+        return error;
+    }
+
     internal static NotSupportedException UnknownGguf(string digest)
     {
         var error = new NotSupportedException("GGUF has no verified Qwen3 acceptance or digest-bound metadata supplement.");
@@ -27,7 +34,7 @@ internal sealed class ModelRejections(Action<string, string>? notify)
         if (firstDetailed is not null)
         {
             error.Data[Reason] = firstDetailed.Data[Reason];
-            error.Data[Digest] = firstDetailed.Data[Digest];
+            if (firstDetailed.Data.Contains(Digest)) error.Data[Digest] = firstDetailed.Data[Digest];
         }
         return error;
     }

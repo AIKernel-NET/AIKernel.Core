@@ -45,7 +45,8 @@ JA: AIKernel.Core ランタイムコンポーネントのユニットテスト�
     <PackageReference Include="AIKernel.Common" Version="[0.3.0]" />
     <PackageReference Include="AIKernel.Core" Version="[0.3.0]" />
     <ProjectReference Include="..\..\src\AIKernel.Hosting\AIKernel.Hosting.csproj" />
-    <PackageReference Include="AIKernel.Kernel" Version="[0.3.0]" />
+    <ProjectReference Include="..\..\src\AIKernel.Kernel\AIKernel.Kernel.csproj"
+                      AdditionalProperties="UseReleasedCore=true;UseAIKernelContractSource=false;AIKernelContractPackageVersion=[0.3.0]" />
   </ItemGroup>
 
 </Project>

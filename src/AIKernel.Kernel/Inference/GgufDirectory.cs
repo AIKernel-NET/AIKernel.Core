@@ -24,6 +24,24 @@ public sealed record GgufReadLimits
 internal sealed record GgufDirectory(long Length, long Parameters,
     ImmutableDictionary<string, object> Metadata, ImmutableDictionary<string, GgufWeights.Tensor> Tensors)
 {
+    internal void VerifyEndOfTensorData(Stream stream)
+    {
+        if (Tensors.Count == 0) throw new InvalidDataException("GGUF registration requires at least one tensor.");
+        long end = Tensors.Values.Max(tensor => checked(tensor.Offset + tensor.ByteLength));
+        int alignment = Metadata.TryGetValue("general.alignment", out var value) ? (int)(uint)value : 32;
+        long trailing = stream.Length - end;
+        long padding = -end & (alignment - 1L);
+        if (trailing < 0 || trailing > padding)
+            throw AIKernel.Vfs.Models.ModelRejections.Reject("gguf_unexpected_trailing_data", "GGUF has data beyond the permitted tensor padding.");
+        if (trailing == 0) return;
+
+        Span<byte> tail = stackalloc byte[(int)trailing];
+        stream.Position = end;
+        stream.ReadExactly(tail);
+        if (tail.ContainsAnyExcept((byte)0))
+            throw AIKernel.Vfs.Models.ModelRejections.Reject("gguf_nonzero_tensor_padding", "GGUF contains nonzero bytes in the final tensor padding.");
+    }
+
     internal static GgufDirectory Read(Stream stream, GgufReadLimits? limits = null)
     {
         limits ??= new(); limits.Validate();

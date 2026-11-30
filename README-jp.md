@@ -239,10 +239,10 @@ memory mapping、Kernel 内部構造、Capability 内部実装を再実装しま
 ### 1. パッケージのインストール
 
 ```bash
-dotnet add package AIKernel.Core --version 0.1.3
-dotnet add package AIKernel.Hosting --version 0.1.3
-dotnet add package AIKernel.Kernel --version 0.1.3
-dotnet add package AIKernel.Providers.MicrosoftAI --version 0.1.3
+dotnet add package AIKernel.Core --version 0.3.0
+dotnet add package AIKernel.Hosting --version 0.3.1
+dotnet add package AIKernel.Kernel --version 0.3.0
+dotnet add package AIKernel.Providers.MicrosoftAI --version 0.3.0
 ```
 
 `AIKernel.Providers.MicrosoftAI` は Provider repository の更新まで 0.1.3
@@ -252,14 +252,14 @@ Kernel、Common、TestKit、AIKernel.NET contract packages を中心とした更
 関数型プリミティブや Contract Test helper を直接利用する場合:
 
 ```bash
-dotnet add package AIKernel.Common --version 0.1.3
-dotnet add package AIKernel.TestKit --version 0.1.3
+dotnet add package AIKernel.Common --version 0.3.0
+dotnet add package AIKernel.TestKit --version 0.3.0
 ```
 
 Windows x64 と Linux x64 では、`AIKernel.Kernel` 0.1.4 同梱の CUDA Driver を使います。実行時に必要なネイティブ依存は NVIDIA ドライバのみです。
 
 ```bash
-dotnet add package AIKernel.Kernel --version 0.1.4
+dotnet add package AIKernel.Kernel --version 0.3.0
 ```
 
 `AIKernel.Cuda13.0` は 0.1.3 までの旧 LibTorch 参照実装で、保守は終了しました。

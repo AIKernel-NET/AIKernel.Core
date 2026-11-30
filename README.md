@@ -1,6 +1,6 @@
 # AIKernel.NET Core
 
-CUDA Driver NuGet (0.1.4 preparation): [build, package, and verify](docs/development/cuda-driver-nuget.md).
+CUDA Driver NuGet: [build, package, and verify](docs/development/cuda-driver-nuget.md).
 
 ![AIKernel.NET Logo](assets/aikernel-logo.png)
 
@@ -286,10 +286,10 @@ For a focused package usage walkthrough, see the
 ### 1. Install Packages
 
 ```bash
-dotnet add package AIKernel.Core --version 0.1.3
-dotnet add package AIKernel.Hosting --version 0.1.3
-dotnet add package AIKernel.Kernel --version 0.1.3
-dotnet add package AIKernel.Providers.MicrosoftAI --version 0.1.3
+dotnet add package AIKernel.Core --version 0.3.0
+dotnet add package AIKernel.Hosting --version 0.3.1
+dotnet add package AIKernel.Kernel --version 0.3.0
+dotnet add package AIKernel.Providers.MicrosoftAI --version 0.3.0
 ```
 
 `AIKernel.Providers.MicrosoftAI` is installed from the synchronized 0.1.3 Provider package line. The 0.1.3 Core update remains centered`r`non Core, Hosting, Kernel, Common, TestKit, and the AIKernel.NET contract`r`npackages.
@@ -297,14 +297,14 @@ dotnet add package AIKernel.Providers.MicrosoftAI --version 0.1.3
 For direct use of functional primitives and contract testing helpers:
 
 ```bash
-dotnet add package AIKernel.Common --version 0.1.3
-dotnet add package AIKernel.TestKit --version 0.1.3
+dotnet add package AIKernel.Common --version 0.3.0
+dotnet add package AIKernel.TestKit --version 0.3.0
 ```
 
-For CUDA on Windows x64 and Linux x64, use the CUDA Driver bundled with `AIKernel.Kernel` 0.1.4. Its only native runtime prerequisite is the NVIDIA driver.
+For CUDA on Windows x64 and Linux x64, use the CUDA Driver bundled with `AIKernel.Kernel`. Its only native runtime prerequisite is the NVIDIA driver.
 
 ```bash
-dotnet add package AIKernel.Kernel --version 0.1.4
+dotnet add package AIKernel.Kernel --version 0.3.0
 ```
 
 `AIKernel.Cuda13.0` is the legacy LibTorch reference implementation through 0.1.3. Maintenance has ended.

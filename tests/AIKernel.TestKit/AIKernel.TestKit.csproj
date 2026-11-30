@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,13 +6,13 @@
     <Version>$(PackageVersion)</Version>
     <FileVersion>0.3.0.0</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
-    <PackageReleaseNotes>Targets the AIKernel 0.3.0 contracts for provider and VFS contract tests.</PackageReleaseNotes>
+    <PackageReleaseNotes>Aligns the AIKernel shared-contract dependencies and YamlDotNet for .NET 10 test projects.</PackageReleaseNotes>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-    <Description>EN: Contract testing toolkit for AIKernel.NET implementations. Provides reusable test skeletons and verification helpers to validate provider, VFS, context, and execution contract compliance.
+    <Description>EN: Aligns AIKernel 0.3.0 dependencies for .NET 10 test projects. Pins AIKernel.Abstractions, AIKernel.Dtos, and AIKernel.Enums to 0.3.0 and references YamlDotNet 18.0.0.
 
-JA: AIKernel.NET 実装向けの Contract Test ツールキットです。Provider、VFS、Context、実行契約への準拠を検証するための再利用可能なテスト雛形と検証ヘルパーを提供します。</Description>
+JA: .NET 10 のテストプロジェクト向けに AIKernel 0.3.0 系の依存関係を揃えるパッケージです。AIKernel.Abstractions、AIKernel.Dtos、AIKernel.Enums を 0.3.0 に固定し、YamlDotNet 18.0.0 を参照します。</Description>
     <PackageIcon>aikernel-logo128x128.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Title>AIKernel.TestKit</Title>

@@ -25,7 +25,7 @@
     <Authors>Takuya Sogawa</Authors>
     <Company>AIKernel-NET</Company>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageProjectUrl>https://www.nuget.org/profiles/AIKernel-NET</PackageProjectUrl>
+    <PackageProjectUrl>https://aikernel.net/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/AIKernel-NET/AIKernel.Core</RepositoryUrl>
     <Copyright>Copyright © 2026 Takuya Sogawa of AIKernel-NET</Copyright>
     <PackageTags>aikernel;aikernel-core;ai-os;kernel;provider;hosting;rom;vfs;context;execution;immutability;fail-closed;capability-modules;dynamicslm;seedslm;hatl;admissibility;semantic-compilation</PackageTags>

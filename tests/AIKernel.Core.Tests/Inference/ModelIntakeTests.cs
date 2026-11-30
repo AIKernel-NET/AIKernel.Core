@@ -219,6 +219,39 @@ public sealed class ModelIntakeTests : IDisposable
         Assert.Equal("gguf_invalid_alignment", error.Data[ModelRejections.Reason]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GgufRetainsItsVerifiedBackingUntilDisposed(bool mapped)
+    {
+        using var fixture = LayoutFixture(32, 4, [("first", 0, 1)], 32, 4);
+        string path = Path.Combine(root.FullName, "fixture.gguf");
+        File.WriteAllBytes(path, fixture.ToArray());
+
+        var (stream, evidence) = GgufAdmission.OpenStandalone(path);
+        var handle = stream.SafeFileHandle;
+        using (var weights = new GgufWeights(stream, mapped, evidence))
+        {
+            Assert.False(handle.IsClosed);
+            Assert.Equal(0f, Assert.Single(weights.Vector(weights.Tensors["first"])));
+            if (OperatingSystem.IsWindows())
+            {
+                var error = Assert.Throws<IOException>(() =>
+                {
+                    using var writable = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                });
+                Assert.Equal(32, error.HResult & 0xffff); // ERROR_SHARING_VIOLATION
+            }
+        }
+        Assert.True(handle.IsClosed);
+
+        if (OperatingSystem.IsWindows())
+        {
+            using var writable = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            Assert.True(writable.CanWrite);
+        }
+    }
+
     [Fact]
     public void GgufValidatesPaddingInOffsetOrder()
     {

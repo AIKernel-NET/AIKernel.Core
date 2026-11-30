@@ -25,7 +25,7 @@ The host supplies the GGUF path and registration. The Kernel verifies the checkp
 
 ## File admission and template provenance
 
-The registered session and the legacy `DenseModelRegistration.Open(...)` both use the VFS admission path. Direct Qwen, Gemma and GPT-OSS loads check the GGUF header, tensor bounds, alignment padding and template evidence on the backing used for execution. CPU paging uses that verified backing. GGUF file inspection reads the metadata and padding without reading tensor payloads. Keep the input stable while inspecting it.
+The registered session and the legacy `DenseModelRegistration.Open(...)` both use the VFS admission path. Direct Qwen, Gemma and GPT-OSS loads check the GGUF header, tensor bounds, alignment, zero padding between tensors and at the end of the file, and template evidence on the backing used for execution. CPU paging uses that verified backing. GGUF file inspection reads the metadata and padding without reading tensor payloads. Keep the input stable while inspecting it.
 
 The Kernel holds a separate SHA-256 in memory for embedded GGUF templates and the template sources in `tokenizer_config.json` and `chat_template.jinja`, when present. It treats those files as data and uses its built-in model-family templates for generation. For direct GGUF loads, the initial inspection supplies the evidence that the Kernel verifies on the stable backing. The mounted paths compare the backing with the evidence recorded at registration.
 

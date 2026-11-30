@@ -11,4 +11,12 @@
     <PackageReference Remove="@(_SharedContract)" />
     <ProjectReference Include="@(_SharedContract->'$(AIKernelContractSourceRoot)/%(Identity)/%(Identity).csproj')" />
   </ItemGroup>
+  <Target Name="PinAIKernelProjectDependenciesForPack" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)"
+          Condition="'%(_ProjectReferencesWithVersions.ProjectVersion)' != '' And $([System.String]::Copy('%(_ProjectReferencesWithVersions.Filename)').StartsWith('AIKernel.'))">
+        <ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
 </Project>

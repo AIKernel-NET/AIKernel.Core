@@ -2,6 +2,14 @@
 
 [日本語](RELEASE_NOTES-ja.md)
 
+## 0.3.1
+
+AIKernel.Hosting 0.3.1 was finalized before the 0.3.0 integration wave. It provides dependency injection and host registration for the AIKernel 0.3.0 runtime and shared contracts.
+
+## 0.3.0
+
+The .NET 10 runtime and standalone Kernel use the 0.3.0 shared contracts and Common library. AIKernel.Kernel.ProviderPlacement provides provider placement using the shared placement contract.
+
 ## 0.3.0 development
 
 LocalLlm model registration now opens device-neutral sessions. The five direct-use model types and `DenseModelRegistration.Open` remain callable with deprecation warnings through the 0.3 series. Removal is scheduled for 0.4 on .NET 11. The `chat.local` capability retains its request and response contract. [Migration, profile inheritance and placement](docs/local-model-registration-0.3.md)

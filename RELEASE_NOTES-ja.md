@@ -2,6 +2,14 @@
 
 [English](RELEASE_NOTES.md)
 
+## 0.3.1
+
+AIKernel.Hosting 0.3.1 は 0.3.0 の統合作業に先立って確定したパッケージです。AIKernel 0.3.0 のランタイムと共有契約を使うホスト向けに、依存性注入と登録機能を提供します。
+
+## 0.3.0
+
+.NET 10 向けのランタイムと Kernel は、0.3.0 の共有契約と Common を使います。AIKernel.Kernel.ProviderPlacement は共有の配置契約に基づきProviderを配置します。
+
 ## 0.3.0 開発版
 
 LocalLlm は登録からセッションを開き、Kernel が配置を決定します。旧 5 型と `DenseModelRegistration.Open` は 0.3 系で警告付きで利用でき、.NET 11 を使う 0.4 系で削除予定です。`chat.local` の呼び出し、応答、取消の契約は継続します。[5 型の移行先・差分プロファイル・メモリ配置](docs/local-model-registration-0.3.md)

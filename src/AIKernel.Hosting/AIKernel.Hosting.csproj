@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <None Include="..\..\README.md">
@@ -37,7 +37,7 @@
     <Version>$(PackageVersion)</Version>
     <FileVersion>0.3.1.0</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
-    <PackageReleaseNotes>Targets the frozen AIKernel 0.3.0 runtime and contracts for host registration.</PackageReleaseNotes>
+    <PackageReleaseNotes>The 0.3.1 base was finalized before the 0.3.0 integration wave. Provides host registration for the AIKernel 0.3.x runtime and contracts.</PackageReleaseNotes>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace AIKernel.Kernel.Inference;
 
 /// <summary>Qwen byte-level BPE with merge ranks from the model, and no user-injected special tokens.</summary>
-internal sealed class QwenTokenizer : ITextTokenizer
+internal sealed class QwenTokenizer : IDenseChatTokenizer, ITextTokenizer
 {
     private readonly GgufByteBpe bpe;
     private readonly IChatTemplate chat;
@@ -24,11 +24,11 @@ internal sealed class QwenTokenizer : ITextTokenizer
         End = file.Int("tokenizer.ggml.eos_token_id");
         chat = new QwenChatTemplate(this, End);
     }
-    internal List<int> Encode(string text) => bpe.Encode(text.Normalize(NormalizationForm.FormC), Pieces);
-    internal List<int> Prefix(string system) => chat.Prefix(system);
-    internal List<int> Chat(string system, string user) => chat.Chat(system, user);
-    internal string DecodeReply(List<int> tokens) => chat.DecodeReply(tokens);
-    internal bool IsStopToken(int token) => chat.StopTokens.Contains(token);
+    public List<int> Encode(string text) => bpe.Encode(text.Normalize(NormalizationForm.FormC), Pieces);
+    public List<int> Prefix(string system) => chat.Prefix(system);
+    public List<int> Chat(string system, string user) => chat.Chat(system, user);
+    public string DecodeReply(List<int> tokens) => chat.DecodeReply(tokens);
+    public bool IsStopToken(int token) => chat.StopTokens.Contains(token);
     List<int> ITextTokenizer.Encode(string text) => Encode(text);
     string ITextTokenizer.Decode(IEnumerable<int> tokens) => Decode(tokens);
     int ITextTokenizer.SpecialToken(string text) => bpe.SpecialToken(text);
@@ -38,11 +38,12 @@ internal sealed class QwenTokenizer : ITextTokenizer
 
 internal sealed class GgufByteBpe
 {
-    private readonly Dictionary<string,int> vocab=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,int> vocab;
     private readonly Dictionary<(int,int),(int Id,int Rank)> merges=[];
     private readonly byte[][] bytes;
     private readonly char[] alphabet=new char[256];
     private readonly int[] single=new int[256];
+    private readonly bool skipAbsent;
     internal GgufByteBpe(GgufWeights file) : this(ReadTokens(file), file.Merges) { }
     private static string[] ReadTokens(GgufWeights file)
     {
@@ -50,18 +51,31 @@ internal sealed class GgufByteBpe
             throw new NotSupportedException("Expected GPT-2 byte alphabet.");
         return file.Tokens;
     }
-    internal GgufByteBpe(string[] tokens, string[] rankedMerges)
+    internal GgufByteBpe(string[] tokens, string[] rankedMerges) : this(tokens, rankedMerges, false) { }
+    internal GgufByteBpe(string[] tokens, string[] rankedMerges, bool skipMissingBytes)
     {
+        skipAbsent = skipMissingBytes;
+        vocab = new Dictionary<string,int>(tokens.Length, StringComparer.Ordinal);
         bytes=new byte[tokens.Length][];
         var reverse = BuildAlphabet();
         for(int i=0;i<tokens.Length;i++)
         {
             vocab.Add(tokens[i],i);
-            bytes[i]=tokens[i].All(reverse.ContainsKey)?tokens[i].Select(c=>reverse[c]).ToArray():[];
+            bytes[i] = TokenBytes(tokens[i], reverse);
         }
-        for(int b=0;b<256;b++)single[b]=vocab[alphabet[b].ToString()];
+        for(int b=0;b<256;b++)single[b]=skipMissingBytes ? vocab.GetValueOrDefault(alphabet[b].ToString(), -1) : vocab[alphabet[b].ToString()];
         for(int rank=0;rank<rankedMerges.Length;rank++) RegisterMerge(rankedMerges[rank],rank);
     }
+    private static byte[] TokenBytes(string token, Dictionary<char,byte> reverse)
+    {
+        var result = new byte[token.Length];
+        for (int i = 0; i < token.Length; i++)
+        {
+            if (!reverse.TryGetValue(token[i], out result[i])) return [];
+        }
+        return result;
+    }
+
     private Dictionary<char,byte> BuildAlphabet()
     {
         var reverse = new Dictionary<char,byte>();
@@ -111,6 +125,7 @@ internal sealed class GgufByteBpe
         {
             var literal=offsets is null?part.Value:text[offsets[part.Index]..offsets[part.Index+part.Length]];
             var ids=Encoding.UTF8.GetBytes(literal).Select(b=>single[b]).ToList();
+            if (skipAbsent) ids.RemoveAll(static token => token == -1);
             while(ids.Count>1)
             {
                 int best=-1,rank=int.MaxValue,merged=0;

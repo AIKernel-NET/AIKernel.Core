@@ -20,7 +20,7 @@ internal interface IDenseModelWeights : IDisposable
     ModelTensor Output { get; }
     float[] FinalNorm { get; }
     DenseLayer[] Layers { get; }
-    QwenTokenizer Tokenizer { get; }
+    IDenseChatTokenizer Tokenizer { get; }
     (float[] Frequencies, float Amplitude) Rotary { get; }
     long? BackingBytesRead { get; }
     long? CacheCapacityBytes { get; }

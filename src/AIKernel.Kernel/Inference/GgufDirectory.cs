@@ -30,7 +30,9 @@ internal sealed record GgufDirectory(long Length, long Parameters,
         if (!BitConverter.IsLittleEndian || !stream.CanSeek || stream.Length < 24)
             throw new InvalidDataException("Invalid GGUF stream.");
         stream.Position = 0;
-        using var r = new BinaryReader(stream, new UTF8Encoding(false, true), leaveOpen: true);
+        var utf8 = new UTF8Encoding(false, true);
+        using var r = new BinaryReader(stream, utf8, leaveOpen: true);
+        var shortText = new byte[256];
         var metadata = ImmutableDictionary.CreateBuilder<string, object>(StringComparer.Ordinal);
         var tensors = ImmutableDictionary.CreateBuilder<string, GgufWeights.Tensor>(StringComparer.Ordinal);
         long allocatedItems = 0;
@@ -43,9 +45,10 @@ internal sealed record GgufDirectory(long Length, long Parameters,
         string Text()
         {
             Check(8); int n = Bound(r.ReadUInt64(), limits.MaximumStringBytes); Check(n);
-            var bytes=r.ReadBytes(n);
-            if(bytes.Length!=n)throw new InvalidDataException("Truncated GGUF string.");
-            return new UTF8Encoding(false, true).GetString(bytes);
+            Span<byte> bytes = n <= shortText.Length ? shortText.AsSpan(0, n) : new byte[n];
+            if (stream.ReadAtLeast(bytes, n, throwOnEndOfStream: false) != n)
+                throw new InvalidDataException("Truncated GGUF string.");
+            return utf8.GetString(bytes);
         }
         object Value(uint type)
         {

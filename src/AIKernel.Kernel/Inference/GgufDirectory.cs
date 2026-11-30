@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using AIKernel.Vfs.Models;
 
 namespace AIKernel.Kernel.Inference;
 
@@ -21,9 +22,63 @@ public sealed record GgufReadLimits
     }
 }
 
-internal sealed record GgufDirectory(long Length, long Parameters,
+internal sealed record GgufDirectory(long Length, long Parameters, long DataStart,
     ImmutableDictionary<string, object> Metadata, ImmutableDictionary<string, GgufWeights.Tensor> Tensors)
 {
+    internal const int MaximumAlignment = 4096;
+
+    private static int ReadAlignment(IReadOnlyDictionary<string, object> metadata)
+    {
+        if (!metadata.TryGetValue("general.alignment", out var value)) return 32;
+        if (value is not uint alignment || alignment == 0 || alignment > MaximumAlignment ||
+            (alignment & (alignment - 1)) != 0)
+            throw ModelRejections.Reject("gguf_invalid_alignment", "GGUF alignment must be a power of two from 1 to 4096.");
+        return (int)alignment;
+    }
+
+    internal void VerifyEndOfTensorData(Stream stream)
+    {
+        if (Tensors.Count == 0)
+            throw ModelRejections.Reject("gguf_empty_tensor_directory", "GGUF admission requires at least one tensor.");
+
+        int alignment = ReadAlignment(Metadata);
+        byte[]? buffer = null;
+        long end = DataStart;
+        foreach (var tensor in Tensors.Values.OrderBy(tensor => tensor.Offset))
+        {
+            if (tensor.Offset < end)
+                throw ModelRejections.Reject("gguf_overlapping_tensors", "GGUF tensor storage ranges overlap.");
+
+            long gap = tensor.Offset - end;
+            if (gap != Padding(end, alignment))
+                throw ModelRejections.Reject("gguf_unexpected_tensor_gap", "GGUF has an unexpected gap before a tensor.");
+            ReadZeroPadding(stream, end, gap, ref buffer);
+            end = checked(tensor.Offset + tensor.ByteLength);
+        }
+
+        long trailing = stream.Length - end;
+        if (trailing < 0 || trailing > Padding(end, alignment))
+            throw ModelRejections.Reject("gguf_unexpected_trailing_data", "GGUF has data beyond the permitted tensor padding.");
+        ReadZeroPadding(stream, end, trailing, ref buffer);
+    }
+
+    private static long Padding(long end, int alignment) => -end & (alignment - 1L);
+
+    private static void ReadZeroPadding(Stream stream, long offset, long bytes, ref byte[]? buffer)
+    {
+        if (bytes == 0) return;
+        buffer ??= new byte[MaximumAlignment];
+        var padding = buffer.AsSpan(0, checked((int)bytes));
+        stream.Position = offset;
+        try { stream.ReadExactly(padding); }
+        catch (EndOfStreamException)
+        {
+            throw ModelRejections.Reject("gguf_truncated_padding", "GGUF ended while reading tensor padding.");
+        }
+        if (padding.ContainsAnyExcept((byte)0))
+            throw ModelRejections.Reject("gguf_nonzero_tensor_padding", "GGUF contains nonzero bytes in tensor padding.");
+    }
+
     internal static GgufDirectory Read(Stream stream, GgufReadLimits? limits = null)
     {
         limits ??= new(); limits.Validate();
@@ -97,10 +152,7 @@ internal sealed record GgufDirectory(long Length, long Parameters,
                 tensors.Add(name,new(offset,rank>1?shape[1]:1,shape[0],type)
                 { Rank=rank,Depth=rank>2?shape[2]:1,Batch=rank>3?shape[3]:1 });
             }
-            int alignment=32;
-            if(metadata.TryGetValue("general.alignment",out var a))
-                alignment=a is uint u&&u<=4096?(int)u:throw new InvalidDataException("Invalid GGUF alignment type.");
-            if(alignment<1||alignment>4096||(alignment&(alignment-1))!=0)throw new InvalidDataException("Invalid GGUF alignment.");
+            int alignment = ReadAlignment(metadata);
             long start=checked((stream.Position+alignment-1)&~(alignment-1L)),parameters=0;
             var ranges=new List<(long Start,long End)>();
             foreach(var pair in tensors.ToArray())
@@ -114,8 +166,8 @@ internal sealed record GgufDirectory(long Length, long Parameters,
                 ranges.Add((tensor.Offset,checked(tensor.Offset+size)));tensors[pair.Key]=tensor;
             }
             ranges.Sort((x,y)=>x.Start.CompareTo(y.Start));
-            for(int i=1;i<ranges.Count;i++)if(ranges[i].Start<ranges[i-1].End)throw new InvalidDataException("Overlapping tensor storage.");
-            return new(stream.Length,parameters,metadata.ToImmutable(),tensors.ToImmutable());
+            for(int i=1;i<ranges.Count;i++)if(ranges[i].Start<ranges[i-1].End)throw ModelRejections.Reject("gguf_overlapping_tensors", "GGUF tensor storage ranges overlap.");
+            return new(stream.Length,parameters,start,metadata.ToImmutable(),tensors.ToImmutable());
         }
         catch(OverflowException e){throw new InvalidDataException("GGUF size overflow.",e);}
         catch(EndOfStreamException e){throw new InvalidDataException("Truncated GGUF header.",e);}

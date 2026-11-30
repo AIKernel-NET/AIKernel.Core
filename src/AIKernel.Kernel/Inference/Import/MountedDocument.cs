@@ -4,14 +4,23 @@ namespace AIKernel.Kernel.Inference;
 
 internal sealed record MountedDocument : DenseRegistrationDocument
 {
-    internal MountedDocument(DenseRegistrationDocument source, ModelMount mount, RotarySupplement? rotary)
-        : base(source) => (Mount, Rotary) = (mount, rotary);
+    internal MountedDocument(DenseRegistrationDocument source, ModelMount mount, RotarySupplement? rotary, ModelTemplateAdmission templates)
+        : base(source) => (Mount, Rotary, Templates) = (mount, rotary, templates);
 
     internal GgufWeights OpenGguf(bool map)
-        => Rotary!.Open(Mount.PrimaryFile, map);
+    {
+        var stream = Mount.PrimaryFile.Open();
+        try
+        {
+            var admitted = GgufAdmission.Read(stream, Mount, Templates);
+            return new GgufWeights(stream, map, admitted.ApplyRotarySupplement(Rotary!));
+        }
+        catch { stream.Dispose(); throw; }
+    }
 
     internal ModelMount Mount { get; }
     internal RotarySupplement? Rotary { get; }
+    internal ModelTemplateAdmission Templates { get; }
 }
 
 /// <summary>Acquires independent handles to the files verified by a mounted registration.</summary>
@@ -34,8 +43,13 @@ internal sealed class MountedSnapshotFiles : SnapshotFiles
 
 internal static class SnapshotSource
 {
-    internal static SnapshotFiles Open(string path, DenseRegistrationDocument profile)
-        => profile is MountedDocument mounted ? MountedSnapshotFiles.Acquire(mounted.Mount) : SnapshotFiles.Open(path, profile);
+    internal static SnapshotFiles Open(DenseRegistrationDocument profile)
+    {
+        if (profile is not MountedDocument mounted)
+            throw new InvalidDataException("Registered snapshots must pass VFS admission before opening weights.");
+        mounted.Templates.Verify(mounted.Mount);
+        return MountedSnapshotFiles.Acquire(mounted.Mount);
+    }
 
     internal static Dictionary<string, TensorSlice> Tensors(SnapshotFiles files, string reader)
     {

@@ -11,10 +11,23 @@ internal static class SnapshotDiscovery
 
     internal static void Identify(ModelMount mount, string? selected, CancellationToken token)
     {
-        foreach (var name in MetadataFiles)
-            if (File.Exists(Path.Combine(mount.Root, name))) mount.Add(name, token);
+        AddMetadataFiles(mount, MetadataFiles, token);
         if (selected is null) Discover(mount, token);
         else Select(mount, selected, token);
+    }
+
+    internal static void AddTemplateFiles(ModelMount mount, CancellationToken token) =>
+        AddMetadataFiles(mount, ["tokenizer_config.json", "chat_template.jinja"], token);
+
+    private static void AddMetadataFiles(ModelMount mount, IEnumerable<string> names, CancellationToken token)
+    {
+        foreach (var name in names)
+        {
+            var path = Path.Combine(mount.Root, name);
+            try { _ = File.GetAttributes(path); }
+            catch (FileNotFoundException) { continue; }
+            mount.Add(name, token);
+        }
     }
 
     private const string Index = "model.safetensors.index.json";

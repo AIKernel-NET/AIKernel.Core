@@ -20,7 +20,7 @@ public sealed class DenseModelRegistration : IModelRegistration<DenseModelSessio
     /// <summary>Opens and verifies the registered model before making it available for requests.</summary>
     [Obsolete("Use DenseModelRegistration.OpenSession(...). Open will be removed in 0.4.0.", false)]
     public Qwen3CpuModel Open(string path, int threads, int context, GgufMemoryOptions? memory = null)
-        => new(this, path, threads, context, memory);
+        => MountedDense.OpenCompatibility(this, path, threads, context, memory);
 
     /// <inheritdoc />
     public DenseModelSession OpenSession(string path, int threads = 4, int context = 1024,
@@ -30,9 +30,6 @@ public sealed class DenseModelRegistration : IModelRegistration<DenseModelSessio
     /// <summary>Uses the Kernel's configured device allocation budget.</summary>
     public DenseModelSession OpenSession(string path, int threads, int context, GgufMemoryOptions? memory)
         => OpenSession(path, threads, context, memory, null);
-
-    internal void CheckWeights(Stream stream)
-        => ProfileReader.VerifyWeights(stream, _document.WeightsSha256);
 
     internal void CheckTokenizer(GgufWeights weights) =>
         ProfileReader.VerifyTokenizer(weights, _document.TokenizerSha256);

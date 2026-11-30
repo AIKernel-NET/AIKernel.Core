@@ -22,11 +22,14 @@ internal static class SnapshotRegistration
     internal static long DeviceBudget(string reader, long? requested)
         => DenseDeviceBudget.Resolve(reader, requested);
     internal static IDenseModelWeights Open(string path, int context, int? device, long budget, bool vulkan, bool q8,
-        CudaQ8Kernel? kernel, GgufMemoryOptions? memory, DenseModelRegistration? registration)
+        CudaQ8Kernel? kernel, GgufMemoryOptions? memory, DenseModelRegistration? registration,
+        Action<FileStream, GgufDirectory>? verifyBacking = null)
     {
+        if (registration is not null && verifyBacking is not null)
+            throw new InvalidOperationException("A direct GGUF backing check cannot accompany a mounted registration.");
         var document = registration?._document;
         if (document is null || document.ReaderId == "gguf")
-            return GgufDenseWeights.Open(path, context, device, budget, vulkan, q8, kernel, memory, registration);
+            return GgufDenseWeights.Open(path, context, device, budget, vulkan, q8, kernel, memory, registration, verifyBacking);
         if (q8 || device.HasValue) throw new NotSupportedException("Snapshot registration requires CPU FP32 activations.");
         return OpenHost(path, document, context, memory);
     }

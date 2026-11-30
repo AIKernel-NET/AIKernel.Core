@@ -2,6 +2,13 @@
 
 [日本語](RELEASE_NOTES-ja.md)
 
+## AIKernel.Kernel 0.3.0.1
+
+- The GGUF loader and GgufModelInspector reject invalid alignment metadata, overlapping tensor ranges, unexpected gaps before or between tensors, and nonzero padding between tensors or at the end of the file. They also reject excess trailing bytes and files with no tensors, including vocabulary-only GGUFs.
+- When opening a path, invalid or oversized adjacent tokenizer configuration or template files, and symbolic links outside the permitted snapshot or blob store, can cause admission to fail.
+- Windows sessions retain the validated read handle while weights are mapped, keeping the sharing restriction against writes in force through the lifetime of the mapping.
+- Qwen, Gemma and GPT-OSS generation uses the Kernel's built-in formatters. Template digests and available revision information are retained internally for admission checks.
+
 ## 0.3.1
 
 AIKernel.Hosting 0.3.1 was finalized before the 0.3.0 integration wave. It provides dependency injection and host registration for the AIKernel 0.3.0 runtime and shared contracts.

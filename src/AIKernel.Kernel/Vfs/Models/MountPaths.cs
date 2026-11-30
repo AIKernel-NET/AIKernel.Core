@@ -50,26 +50,43 @@ internal static class MountPaths
 
     // On Windows the source sharing mode denies writes and deletion. Linux permits a writer
     // to modify an open inode; isolate the verified bytes in an unlinked file on that platform.
-    internal static FileStream OpenStable(FileStream input, CancellationToken token)
+    internal static FileStream OpenStable(FileStream input, long maximumCopyBytes, CancellationToken token)
     {
         if (OperatingSystem.IsWindows()) return Reopen(input.SafeFileHandle);
+        token.ThrowIfCancellationRequested();
+        long length = input.Length;
+        ValidateCopyLength(length, maximumCopyBytes);
         var backing = TemporaryFile();
         try
         {
             File.Delete(backing.Name);
             var buffer = new byte[128 * 1024];
-            int read;
-            while ((read = input.Read(buffer)) > 0)
+            input.Position = 0;
+            long remaining = length;
+            while (remaining > 0)
             {
                 token.ThrowIfCancellationRequested();
+                int read = input.Read(buffer.AsSpan(0, (int)Math.Min(remaining, buffer.Length)));
+                if (read == 0) throw ChangedDuringCopy();
                 backing.Write(buffer, 0, read);
+                remaining -= read;
             }
+            if (input.Length != length) throw ChangedDuringCopy();
             backing.Flush();
             backing.Position = 0;
             return backing;
         }
         catch { backing.Dispose(); throw; }
     }
+
+    internal static void ValidateCopyLength(long length, long maximumCopyBytes)
+    {
+        if (length > maximumCopyBytes)
+            throw ModelRejections.Reject("model_mount_copy_limit", "Model candidate exceeds the temporary backing byte limit.");
+    }
+
+    private static InvalidDataException ChangedDuringCopy() =>
+        ModelRejections.Reject("model_asset_size_changed", "Model asset length changed while pinning its backing.");
 
     private static FileStream TemporaryFile()
     {

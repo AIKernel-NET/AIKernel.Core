@@ -9,17 +9,17 @@ internal static class MountedGguf
     {
         var asset = mount.PrimaryFile;
         using var stream = asset.Open();
-        var directory = GgufDirectory.Read(stream);
-        var supplement = RotarySupplement.Verify(asset.Digest, directory);
-        using var file = new GgufWeights(stream, false, supplement.Normalize(directory));
-        return Describe(mount, file, supplement);
+        var admitted = GgufAdmission.Read(stream, mount);
+        var supplement = RotarySupplement.Verify(asset.Digest, admitted.Directory);
+        using var file = new GgufWeights(stream, false, admitted.ApplyRotarySupplement(supplement));
+        return Describe(mount, file, supplement, admitted.Templates);
     }
 
-    private static MountedDocument Describe(ModelMount mount, GgufWeights file, RotarySupplement supplement)
+    private static MountedDocument Describe(ModelMount mount, GgufWeights file, RotarySupplement supplement, ModelTemplateAdmission templates)
     {
         var shape = ReadShape(file, supplement.Epsilon);
         CheckConfig(mount, shape, supplement.ConfigSha256, supplement.Theta);
-        return CreateDocument(mount, file, supplement.Weights, shape, supplement);
+        return CreateDocument(mount, file, supplement.Weights, shape, supplement, templates);
     }
 
     private static DenseRegistrationShape ReadShape(GgufWeights file, float epsilon)
@@ -45,23 +45,19 @@ internal static class MountedGguf
     private static bool MatchesConfig(JsonElement config, float theta)
         => config.GetProperty("model_type").GetString() == "qwen3" && config.GetProperty("rope_theta").GetSingle() == theta;
 
-    private static MountedDocument CreateDocument(ModelMount mount, GgufWeights file, string digest, DenseRegistrationShape s, RotarySupplement supplement)
+    private static MountedDocument CreateDocument(ModelMount mount, GgufWeights file, string digest, DenseRegistrationShape s,
+        RotarySupplement supplement, ModelTemplateAdmission templates)
     {
         return new MountedDocument(new("bonsai-1.7b",digest,"gguf","qwen2-bpe-1",digest,
-            Convert.ToHexStringLower(EmbeddedTokenizerDigest.Compute(file)),s), mount, supplement);
+            Convert.ToHexStringLower(EmbeddedTokenizerDigest.Compute(file)),s), mount, supplement, templates);
     }
 
-    internal static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration)
+    internal static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration,
+        Action<FileStream, GgufDirectory>? verifyBacking)
     {
-        if (registration?._document is MountedDocument mounted)
-            return mounted.OpenGguf(map);
-        var stream = File.OpenRead(path);
-        try
-        {
-            registration?.CheckWeights(stream);
-            return new GgufWeights(stream, map);
-        }
-        catch { stream.Dispose(); throw; }
+        if (registration is null) return new GgufWeights(path, map, verifyBacking);
+        if (registration._document is MountedDocument mounted) return mounted.OpenGguf(map);
+        throw new InvalidDataException("Registered GGUF models must pass VFS admission before opening weights.");
     }
 
     private static void ValidateHeader(GgufWeights f,DenseRegistrationShape s)

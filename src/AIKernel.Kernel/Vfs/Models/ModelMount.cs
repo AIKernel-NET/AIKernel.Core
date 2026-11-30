@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -8,13 +9,33 @@ internal sealed class ModelMount : IDisposable
 {
     private readonly Dictionary<string, MountFile> files = new(StringComparer.Ordinal);
     private readonly string? blobs;
+    private readonly long maximumCopyBytes;
+    private long retainedBytes;
+    internal const long MaximumJsonBytes = 32 * 1024 * 1024;
+    internal const long MaximumTemplateBytes = 256 * 1024;
+    internal long RemainingCopyBytes => maximumCopyBytes - retainedBytes;
     internal string Root { get; }
+    internal string? HuggingFaceRevision => blobs is null ? null : Path.GetFileName(Root).ToLowerInvariant();
     internal string Primary { get; set; } = string.Empty;
     internal MountFile PrimaryFile => files[Primary];
     internal IReadOnlyDictionary<string, MountFile> Files => files;
     internal string Format { get; set; } = string.Empty;
 
-    internal ModelMount(string root) => (Root, blobs) = (root, MountPaths.BlobRoot(root));
+    internal ModelMount(string root)
+    {
+        Root = root;
+        blobs = MountPaths.BlobRoot(root);
+        maximumCopyBytes = OperatingSystem.IsWindows() ? long.MaxValue : ReadCopyLimit();
+    }
+
+    private static long ReadCopyLimit()
+    {
+        const string name = "AIKERNEL_MODEL_MOUNT_MAX_BYTES";
+        var value = Environment.GetEnvironmentVariable(name);
+        if (value is null) return 32L << 30;
+        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var limit) && limit > 0
+            ? limit : throw new InvalidDataException($"{name} must be a positive byte count.");
+    }
 
     internal MountFile Add(string name, CancellationToken token)
     {
@@ -22,8 +43,15 @@ internal sealed class ModelMount : IDisposable
         if (files.TryGetValue(name, out var opened)) return opened;
         ValidateName(name);
         if (files.Count >= 256) throw new InvalidDataException("Too many model assets.");
-        var asset = MountFile.Acquire(Path.Combine(Root, name), Root, blobs, token);
+        long fileLimit = name switch
+        {
+            "chat_template.jinja" => MaximumTemplateBytes,
+            "tokenizer_config.json" => MaximumJsonBytes,
+            _ => long.MaxValue
+        };
+        var asset = MountFile.Acquire(Path.Combine(Root, name), Root, blobs, Math.Min(RemainingCopyBytes, fileLimit), token);
         files.Add(name, asset);
+        retainedBytes += asset.Length;
         return asset;
     }
 
@@ -46,19 +74,22 @@ internal sealed class ModelMount : IDisposable
     internal JsonDocument Json(string name)
     {
         using var file = files[name].Open();
-        if (file.Length > 32 * 1024 * 1024) throw new InvalidDataException("Model metadata exceeds its size limit.");
+        if (file.Length > MaximumJsonBytes) throw new InvalidDataException("Model metadata exceeds its size limit.");
         try { return JsonDocument.Parse(file, new JsonDocumentOptions { AllowDuplicateProperties = false }); }
         catch (JsonException error) { throw new InvalidDataException($"Invalid JSON in model asset '{name}'.", error); }
     }
 
     internal void Discard(string name)
     {
-        if (files.Remove(name, out var unused)) unused.Dispose();
+        if (!files.Remove(name, out var unused)) return;
+        retainedBytes -= unused.Length;
+        unused.Dispose();
     }
 
     public void Dispose()
     {
         foreach (var file in files.Values) file.Dispose();
         files.Clear();
+        retainedBytes = 0;
     }
 }

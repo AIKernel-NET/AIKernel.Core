@@ -33,9 +33,10 @@ internal interface IDenseModelWeights : IDisposable
 }
 
 
-internal sealed record DenseCheckpoint(string Path, DenseModelRegistration? Registration = null)
+internal sealed record DenseCheckpoint(string Path, DenseModelRegistration? Registration = null,
+    Action<FileStream, GgufDirectory>? VerifyBacking = null)
 {
     internal IDenseModelWeights Open(int context, int? device, long gpuBudget,
         bool vulkan, bool q8, CudaQ8Kernel? kernel, GgufMemoryOptions? memory)
-        => SnapshotRegistration.Open(Path, context, device, gpuBudget, vulkan, q8, kernel, memory, Registration);
+        => SnapshotRegistration.Open(Path, context, device, gpuBudget, vulkan, q8, kernel, memory, Registration, VerifyBacking);
 }

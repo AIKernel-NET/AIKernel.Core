@@ -17,19 +17,20 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
     private sealed record Layout(int RowsPerPage,long FirstPage,int Pages);
     private readonly Dictionary<long,Layout> layouts=new();
     private readonly List<(long Offset,int Bytes)> pages=new();
-    private readonly SafeFileHandle handle;
-    private readonly bool ownsHandle;
     private protected readonly VirtualMemorySpace space;
     private readonly TensorPageBudget options;
-    private readonly Process process=Process.GetCurrentProcess();
+    private readonly Process process;
     private int accesses;
     private readonly long? addressSpaceLimit;
     private protected Action<long> CacheShrinking = static _ => { };
     private int cacheSlots;
     internal long CacheCapacityBytes => (long)cacheSlots*pageSize;
-    internal TensorPageStore(string path,IEnumerable<ModelTensor> tensors,TensorPageBudget options,
-        int pageSize=PageBytes, SafeFileHandle? backingHandle=null)
+    internal TensorPageStore(SafeFileHandle backingHandle, IEnumerable<ModelTensor> tensors, TensorPageBudget options,
+        int pageSize = PageBytes)
     {
+        ArgumentNullException.ThrowIfNull(backingHandle);
+        ObjectDisposedException.ThrowIf(backingHandle.IsClosed, backingHandle);
+        if (backingHandle.IsInvalid) throw new ArgumentException("A valid backing handle is required.", nameof(backingHandle));
         this.pageSize=pageSize;
         PagedWeightSetup.Validate(options, pageSize);
         this.options=options;
@@ -42,11 +43,10 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
         }
         cacheSlots=checked((int)Math.Min(pages.Count,options.WeightCacheBytes/pageSize));
         addressSpaceLimit=WeightFilePlatform.ReadLimit();
-        ownsHandle=backingHandle is null;
-        handle=backingHandle??OpenBacking(path);
+        process = Process.GetCurrentProcess();
         try
         {
-            backing = new(handle, pages);
+            backing = new(backingHandle, pages);
             space = new(pages.Count, pageSize, cacheSlots, options.SwapDirectory, source: this);
             CheckBudget();
             if (options.InitialWeightCacheBytes > 0)
@@ -60,7 +60,7 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
         catch
         {
             try{space?.Dispose();}
-            finally{if(ownsHandle)handle.Dispose();process.Dispose();}
+            finally{process.Dispose();}
             throw;
         }
     }
@@ -73,9 +73,6 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
     }
 
     internal VirtualMemoryStatistics Statistics=>space.GetStatistics();
-    private static SafeFileHandle OpenBacking(string path) =>
-        WeightFilePlatform.OpenRead(path);
-
     private protected (long First, int Count) Range(long offset)
     {
         var layout = layouts[offset];
@@ -161,5 +158,5 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
         space.Dispose();
     }
 
-    public void Dispose(){try{ReleaseStorage();}finally{if(ownsHandle)handle.Dispose();process.Dispose();}}
+    public void Dispose(){try{ReleaseStorage();}finally{process.Dispose();}}
 }

@@ -5,9 +5,6 @@ namespace AIKernel.Kernel.Inference;
 
 internal static class WeightFilePlatform
 {
-    internal static Microsoft.Win32.SafeHandles.SafeFileHandle OpenRead(string path) =>
-        File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
-
     internal static long? ReadLimit() => ProcessAddressSpace.ReadAddressSpaceLimit();
 
     internal static int Affordable(long? limit, Process process, VirtualMemorySpace space, long reserve,

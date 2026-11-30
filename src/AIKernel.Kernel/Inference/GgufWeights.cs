@@ -26,34 +26,34 @@ internal sealed unsafe class GgufWeights : IDisposable
     }
     private readonly MemoryMappedFile? map;
     private readonly MemoryMappedViewAccessor? view;
-    private readonly FileStream? directReads;
+    private readonly FileStream backing;
     private byte* address;
     internal readonly ImmutableDictionary<string, object> Metadata;
     internal readonly ImmutableDictionary<string, Tensor> Tensors;
     internal long Length { get; }
     internal long Parameters { get; }
+    internal ModelTemplateAdmission TemplateEvidence { get; }
     internal string[] Tokens => (string[])Metadata["tokenizer.ggml.tokens"];
     internal string[] Merges => (string[])Metadata["tokenizer.ggml.merges"];
 
-    internal GgufWeights(string path, bool mapTensorData = true)
-        : this(File.OpenRead(path), mapTensorData) { }
+    internal GgufWeights(string path, bool mapTensorData = true, Action<FileStream, GgufDirectory>? verifyBacking = null)
+        : this(GgufAdmission.OpenStandalone(path, verifyBacking), mapTensorData) { }
 
-    internal GgufWeights(FileStream stream, bool mapTensorData) : this(stream, mapTensorData, null) { }
+    private GgufWeights((FileStream Stream, GgufAdmission Evidence) opened, bool mapTensorData)
+        : this(opened.Stream, mapTensorData, opened.Evidence) { }
 
-    internal GgufWeights(FileStream stream, bool mapTensorData, GgufDirectory? verified)
+    internal GgufWeights(FileStream stream, bool mapTensorData, GgufAdmission checkedFile)
     {
+        backing = stream;
         try
         {
-            var directory = verified ?? GgufDirectory.Read(stream);
+            var directory = checkedFile.Directory;
+            TemplateEvidence = checkedFile.Templates;
             Length=directory.Length;Parameters=directory.Parameters;Metadata=directory.Metadata;Tensors=directory.Tensors;
-            if (!mapTensorData)
-            {
-                directReads = stream;
-                return;
-            }
-            view = MapReadOnly(stream, out map, ref address);
+            // Keep the sharing restrictions on the validated file until the mapping is released.
+            if (mapTensorData) view = MapReadOnly(backing, out map, ref address);
         }
-        finally { if (directReads is null) stream.Dispose(); }
+        catch { backing.Dispose(); throw; }
     }
 
     private static MemoryMappedViewAccessor MapReadOnly(FileStream stream, out MemoryMappedFile mapping, ref byte* pointer)
@@ -72,7 +72,9 @@ internal sealed unsafe class GgufWeights : IDisposable
         catch { mapping.Dispose(); throw; }
     }
 
-    internal Microsoft.Win32.SafeHandles.SafeFileHandle? BackingHandle => directReads?.SafeFileHandle;
+    internal Microsoft.Win32.SafeHandles.SafeFileHandle BackingHandle =>
+        view is null ? backing.SafeFileHandle
+            : throw new InvalidOperationException("Weight paging requires a checked direct backing handle.");
     internal int Int(string name,int fallback=-1)=>Metadata.TryGetValue(name,out var v)?Convert.ToInt32(v,System.Globalization.CultureInfo.InvariantCulture):fallback;
     internal float Float(string name,float fallback)=>Metadata.TryGetValue(name,out var v)?Convert.ToSingle(v,System.Globalization.CultureInfo.InvariantCulture):fallback;
     internal Tensor Require(string name,int rows,int cols)
@@ -99,28 +101,44 @@ internal sealed unsafe class GgufWeights : IDisposable
         if (t.Type != 0 || t.Offset < 0 || t.ByteLength > Length - t.Offset)
             throw new InvalidDataException("Expected an in-bounds F32 tensor.");
         int count = checked((int)t.ElementCount);
-        if (directReads is null) return new ReadOnlySpan<float>(Pointer(t),count).ToArray();
+        if (view is not null) return new ReadOnlySpan<float>(Pointer(t),count).ToArray();
         var values = new float[count];
-        directReads.Position = t.Offset;
-        directReads.ReadExactly(MemoryMarshal.AsBytes(values.AsSpan()));
+        backing.Position = t.Offset;
+        backing.ReadExactly(MemoryMarshal.AsBytes(values.AsSpan()));
         return values;
     }
     internal float[] Vector(Tensor t)
     {
         if(t is not { Rank: <= 2, Rows: 1, Type: 0 or 1 or 30 })throw new InvalidDataException("Floating point normalization weights required.");
         var result = new float[t.Columns];
-        if (directReads is null)
+        if (view is not null)
         {
             t.Encoding.Decode(new ReadOnlySpan<byte>(Pointer(t), t.RowBytes), result);
         }
         else
         {
             var encoded = new byte[t.RowBytes];
-            directReads.Position = t.Offset;
-            directReads.ReadExactly(encoded);
+            backing.Position = t.Offset;
+            backing.ReadExactly(encoded);
             t.Encoding.Decode(encoded, result);
         }
         return result;
     }
-    public void Dispose(){directReads?.Dispose();if(address==null)return;view!.SafeMemoryMappedViewHandle.ReleasePointer();address=null;view.Dispose();map!.Dispose();}
+    public void Dispose()
+    {
+        try
+        {
+            if (address != null)
+            {
+                view!.SafeMemoryMappedViewHandle.ReleasePointer();
+                address = null;
+                view.Dispose();
+            }
+        }
+        finally
+        {
+            try { map?.Dispose(); }
+            finally { backing.Dispose(); }
+        }
+    }
 }

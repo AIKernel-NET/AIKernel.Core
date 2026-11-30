@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using AIKernel.Vfs.Models;
 
 namespace AIKernel.Kernel.Inference;
 
@@ -13,19 +14,26 @@ public sealed record GgufModelInfo(string Architecture, string? TokenizerModel, 
 /// <summary>Inspects GGUF storage independently of the supported execution architectures.</summary>
 public static class GgufModelInspector
 {
-    /// <summary>Reads only the bounded GGUF header and validates tensor ranges against file length.
-    /// This is not a model-load admission check or a resident-memory estimate.</summary>
+    /// <summary>Checks tensor layout and nearby template metadata without loading tensor payloads.</summary>
     public static GgufModelInfo Inspect(string path, GgufReadLimits? limits = null)
     {
-        using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
-        return Inspect(stream,limits);
+        string fullPath = Path.GetFullPath(path);
+        using var stream = File.OpenRead(fullPath);
+        using var sidecars = new ModelMount(Path.GetDirectoryName(fullPath)!);
+        SnapshotDiscovery.AddTemplateFiles(sidecars, CancellationToken.None);
+        return Inspect(stream, sidecars, limits);
     }
     /// <summary>Inspects a seekable stream whose Length is the full file size. Leaves the stream open.
-    /// Only directory bytes are read; tensor payloads are not validated for numerical correctness.</summary>
+    /// Checks tensor layout and embedded templates. The caller must keep the stream stable during inspection.</summary>
     public static GgufModelInfo Inspect(Stream stream, GgufReadLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var directory=GgufDirectory.Read(stream,limits);
+        return Inspect(stream, null, limits);
+    }
+
+    private static GgufModelInfo Inspect(Stream stream, ModelMount? mount, GgufReadLimits? limits)
+    {
+        var directory = GgufAdmission.Read(stream, mount, limits: limits).Directory;
         var tensors=directory.Tensors.OrderBy(x=>x.Key,StringComparer.Ordinal).Select(x=>new GgufTensorInfo(
             x.Key,x.Value.Dimensions,x.Value.Type,x.Value.Encoding.Name,x.Value.Offset,x.Value.ByteLength,x.Value.Encoding.CpuReference)).ToImmutableArray();
         return new(directory.Metadata.GetValueOrDefault("general.architecture") as string??"unknown",

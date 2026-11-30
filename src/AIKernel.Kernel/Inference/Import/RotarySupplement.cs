@@ -54,17 +54,6 @@ internal sealed record RotarySupplement(string Weights, string Source, string Co
     internal GgufDirectory Normalize(GgufDirectory directory)
         => Applied ? directory with { Metadata = directory.Metadata.AddRange(Additions) } : directory;
 
-    internal GgufWeights Open(MountFile asset, bool map)
-    {
-        var stream = asset.Open();
-        try
-        {
-            var directory = Normalize(GgufDirectory.Read(stream));
-            return new GgufWeights(stream, map, directory);
-        }
-        catch { stream.Dispose(); throw; }
-    }
-
     private RotarySupplement Compare(GgufDirectory file)
     {
         var missing = ImmutableDictionary.CreateBuilder<string, object>(StringComparer.Ordinal);

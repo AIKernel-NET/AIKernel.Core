@@ -27,8 +27,8 @@ internal sealed class FrequencyPagedWeights : GgufPagedWeights
     private readonly HashSet<long> preferred = new();
     internal ExpertRetention Placement { get; }
 
-    internal FrequencyPagedWeights(string path, IEnumerable<GgufWeights.Tensor> tensors, GgufMemoryOptions options, SafeFileHandle handle)
-        : base(path, tensors, options, 1 << 20, handle)
+    internal FrequencyPagedWeights(SafeFileHandle handle, IEnumerable<GgufWeights.Tensor> tensors, GgufMemoryOptions options)
+        : base(handle, tensors, options, 1 << 20)
     {
         Placement = new(options.ExpertFrequency, pageSize);
         ConnectRetention();

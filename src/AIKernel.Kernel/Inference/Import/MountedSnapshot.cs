@@ -7,19 +7,23 @@ internal static class MountedSnapshot
 {
     internal static DenseRegistrationDocument Inspect(ModelMount mount,CancellationToken token)
     {
+        var templates = ModelTemplateAdmission.Inspect(mount);
         var revision = SnapshotTrust.Verify(mount, token);
+        templates = templates with { Revision = ModelRevisionEvidence.FromMount(mount, revision) };
         using var config = mount.Json("config.json");
         var c = config.RootElement;
         SnapshotFamily.CheckMetadata(c);
-        var doc = Describe(mount, SnapshotFamily.ModelId(c), revision, ConfigShape(c));
+        var doc = Describe(mount, SnapshotFamily.ModelId(c), revision, ConfigShape(c), templates);
         VerifyLayout(doc, c);
         return doc;
     }
 
-    private static MountedDocument Describe(ModelMount mount, string modelId, string revision, Qwen3ModelDefinition shape)
+    private static MountedDocument Describe(ModelMount mount, string modelId, string revision, Qwen3ModelDefinition shape,
+        ModelTemplateAdmission templates)
     {
         return new MountedDocument(new(modelId,revision,mount.Format,revision,mount.PrimaryFile.Digest,
-            mount.Files["tokenizer.json"].Digest,new(shape.Width,shape.Hidden,shape.Heads,shape.KvHeads,shape.HeadSize,shape.LayerCount,shape.Epsilon)), mount, null);
+            mount.Files["tokenizer.json"].Digest,new(shape.Width,shape.Hidden,shape.Heads,shape.KvHeads,shape.HeadSize,shape.LayerCount,shape.Epsilon)),
+            mount, null, templates);
     }
 
     private static void VerifyLayout(MountedDocument doc, JsonElement config)

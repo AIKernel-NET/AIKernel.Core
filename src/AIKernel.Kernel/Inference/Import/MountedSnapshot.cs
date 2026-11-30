@@ -9,6 +9,7 @@ internal static class MountedSnapshot
     {
         var templates = ModelTemplateAdmission.Inspect(mount);
         var revision = SnapshotTrust.Verify(mount, token);
+        templates = templates with { Revision = ModelRevisionEvidence.FromMount(mount, revision) };
         using var config = mount.Json("config.json");
         var c = config.RootElement;
         SnapshotFamily.CheckMetadata(c);

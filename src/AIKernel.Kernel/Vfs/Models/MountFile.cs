@@ -12,11 +12,11 @@ internal sealed class MountFile : IDisposable
 
     private MountFile(FileStream source, string digest) => (this.source, Digest) = (source, digest);
 
-    internal static MountFile Acquire(string path, string root, string? blobRoot, CancellationToken token)
+    internal static MountFile Acquire(string path, string root, string? blobRoot, long maximumCopyBytes, CancellationToken token)
     {
         using var input = File.OpenRead(path);
         MountPaths.CheckOpened(input.SafeFileHandle, root, blobRoot);
-        var backing = MountPaths.OpenStable(input, token);
+        var backing = MountPaths.OpenStable(input, maximumCopyBytes, token);
         try
         {
             string digest = Hash(backing, token);

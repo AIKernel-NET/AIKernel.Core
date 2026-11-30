@@ -53,6 +53,16 @@ internal static class MountedDense
         return Open(lease, threads, context, memory, pin, deviceBudget);
     }
 
+    internal static Qwen3CpuModel OpenCompatibility(DenseModelRegistration pin, string path, int threads, int context,
+        GgufMemoryOptions? memory)
+    {
+        using var lease = Register(path, CancellationToken.None);
+        var admitted = (DenseRegistrationDocument)lease.Descriptor;
+        CheckPin(pin._document, admitted);
+        return new Qwen3CpuModel(new DenseModelRegistration(admitted), Path.Combine(lease.Mount.Root, lease.Mount.Primary),
+            threads, context, memory);
+    }
+
     internal static void CheckPin(DenseRegistrationDocument pin,DenseRegistrationDocument actual)
     {
         if (pin.ReaderId != actual.ReaderId || pin.Shape != actual.Shape || pin.TokenizerSha256 != actual.TokenizerSha256)

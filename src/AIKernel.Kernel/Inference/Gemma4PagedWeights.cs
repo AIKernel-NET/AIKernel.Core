@@ -1,7 +1,10 @@
+using Microsoft.Win32.SafeHandles;
+
 namespace AIKernel.Kernel.Inference;
 
-internal sealed class Gemma4PagedWeights(string path, IEnumerable<GgufWeights.Tensor> tensors, Gemma4MemoryOptions options)
-    : GgufPagedWeights(path,tensors,options)
+internal sealed class Gemma4PagedWeights(string path, IEnumerable<GgufWeights.Tensor> tensors, Gemma4MemoryOptions options,
+    SafeFileHandle? backingHandle = null)
+    : GgufPagedWeights(path,tensors,options,backingHandle:backingHandle)
 {
     internal unsafe void Multiply(GgufWeights.Tensor tensor,float[] x,float[] y,ParallelOptions parallel,bool reference,Gemma4InstructionSet isa=Gemma4InstructionSet.Auto)
     {

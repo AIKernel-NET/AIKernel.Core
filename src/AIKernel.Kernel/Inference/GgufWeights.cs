@@ -32,19 +32,22 @@ internal sealed unsafe class GgufWeights : IDisposable
     internal readonly ImmutableDictionary<string, Tensor> Tensors;
     internal long Length { get; }
     internal long Parameters { get; }
+    internal ModelTemplateAdmission TemplateEvidence { get; }
     internal string[] Tokens => (string[])Metadata["tokenizer.ggml.tokens"];
     internal string[] Merges => (string[])Metadata["tokenizer.ggml.merges"];
 
     internal GgufWeights(string path, bool mapTensorData = true)
-        : this(File.OpenRead(path), mapTensorData) { }
+        : this(GgufAdmission.OpenStandalone(path), mapTensorData) { }
 
-    internal GgufWeights(FileStream stream, bool mapTensorData) : this(stream, mapTensorData, null) { }
+    private GgufWeights((FileStream Stream, GgufAdmission Evidence) opened, bool mapTensorData)
+        : this(opened.Stream, mapTensorData, opened.Evidence) { }
 
-    internal GgufWeights(FileStream stream, bool mapTensorData, GgufDirectory? verified)
+    internal GgufWeights(FileStream stream, bool mapTensorData, GgufAdmission checkedFile)
     {
         try
         {
-            var directory = verified ?? GgufDirectory.Read(stream);
+            var directory = checkedFile.Directory;
+            TemplateEvidence = checkedFile.Templates;
             Length=directory.Length;Parameters=directory.Parameters;Metadata=directory.Metadata;Tensors=directory.Tensors;
             if (!mapTensorData)
             {
@@ -72,7 +75,8 @@ internal sealed unsafe class GgufWeights : IDisposable
         catch { mapping.Dispose(); throw; }
     }
 
-    internal Microsoft.Win32.SafeHandles.SafeFileHandle? BackingHandle => directReads?.SafeFileHandle;
+    internal Microsoft.Win32.SafeHandles.SafeFileHandle BackingHandle =>
+        directReads?.SafeFileHandle ?? throw new InvalidOperationException("Weight paging requires a checked direct backing handle.");
     internal int Int(string name,int fallback=-1)=>Metadata.TryGetValue(name,out var v)?Convert.ToInt32(v,System.Globalization.CultureInfo.InvariantCulture):fallback;
     internal float Float(string name,float fallback)=>Metadata.TryGetValue(name,out var v)?Convert.ToSingle(v,System.Globalization.CultureInfo.InvariantCulture):fallback;
     internal Tensor Require(string name,int rows,int cols)

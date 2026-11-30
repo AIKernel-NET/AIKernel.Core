@@ -23,12 +23,9 @@ internal static class SnapshotTrust
             throw new NotSupportedException("No verified tokenizer, template and configuration match this snapshot.");
         if (accepted.GetProperty("reader").GetString() != mount.Format)
             throw new InvalidDataException("Checkpoint format conflicts with its configuration.");
-        var revision = accepted.GetProperty("revision").GetString()!;
-        if (mount.HuggingFaceRevision is { } observed && observed != revision)
-            throw ModelRejections.Reject("unverified_model_revision", "The requested snapshot revision has no matching admission evidence.");
         VerifyPrimary(mount, accepted);
         if (mount.Format == "onnx") VerifyExternal(mount, accepted, token);
-        return revision;
+        return accepted.GetProperty("revision").GetString()!;
     }
 
     private static string BehaviorFingerprint(ModelMount mount)

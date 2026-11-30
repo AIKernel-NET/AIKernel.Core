@@ -9,12 +9,10 @@ internal static class MountedGguf
     {
         var asset = mount.PrimaryFile;
         using var stream = asset.Open();
-        var directory = GgufDirectory.Read(stream);
-        directory.VerifyEndOfTensorData(stream);
-        var templates = ModelTemplateAdmission.Inspect(mount, directory);
-        var supplement = RotarySupplement.Verify(asset.Digest, directory);
-        using var file = new GgufWeights(stream, false, supplement.Normalize(directory));
-        return Describe(mount, file, supplement, templates);
+        var admitted = GgufAdmission.Read(stream, mount);
+        var supplement = RotarySupplement.Verify(asset.Digest, admitted.Directory);
+        using var file = new GgufWeights(stream, false, admitted with { Directory = supplement.Normalize(admitted.Directory) });
+        return Describe(mount, file, supplement, admitted.Templates);
     }
 
     private static MountedDocument Describe(ModelMount mount, GgufWeights file, RotarySupplement supplement, ModelTemplateAdmission templates)
@@ -56,15 +54,9 @@ internal static class MountedGguf
 
     internal static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration)
     {
-        if (registration?._document is MountedDocument mounted)
-            return mounted.OpenGguf(map);
-        var stream = File.OpenRead(path);
-        try
-        {
-            registration?.CheckWeights(stream);
-            return new GgufWeights(stream, map);
-        }
-        catch { stream.Dispose(); throw; }
+        if (registration is null) return new GgufWeights(path, map);
+        if (registration._document is MountedDocument mounted) return mounted.OpenGguf(map);
+        throw new InvalidDataException("Registered GGUF models must pass VFS admission before opening weights.");
     }
 
     private static void ValidateHeader(GgufWeights f,DenseRegistrationShape s)

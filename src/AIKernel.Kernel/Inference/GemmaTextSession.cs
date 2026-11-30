@@ -62,9 +62,10 @@ public partial class GemmaTextSession : IModelSession
         if(contextTokens is <64 or >2048)throw new ArgumentOutOfRangeException(nameof(contextTokens));
         if(maximumWeightBytes<1)throw new ArgumentOutOfRangeException(nameof(maximumWeightBytes));
         if(new FileInfo(modelPath).Length>maximumWeightBytes)throw new NotSupportedException("Gemma file exceeds the configured mapped-weight budget.");
-        context=contextTokens;threads=cpuThreads;file=new(modelPath);
+        context=contextTokens;threads=cpuThreads;file=new(modelPath, mapTensorData: execution.Memory is null);
         try
         {
+            if(file.Length>maximumWeightBytes)throw new NotSupportedException("Gemma file exceeds the configured mapped-weight budget.");
             ValidateDefinition(file, context);
             layers = new Layer[LayerCount];
             tokenizer=new(file);chat=new(tokenizer);
@@ -93,10 +94,8 @@ public partial class GemmaTextSession : IModelSession
             }
             if(execution.Memory is not null)
             {
-                paged=new(modelPath,layers.SelectMany(l=>new[]{l.Q,l.K,l.V,l.O,l.Gate,l.Up,l.Down,l.PleGate,l.PleOutput}).OfType<GgufWeights.Tensor>().Append(embedding).Append(pleProjection).Append(pleEmbedding),execution.Memory);
-                // Metadata and small norm vectors are already decoded. Release the unrestricted mapping;
-                // every subsequent weight access uses the bounded AIKernel virtual-memory arena.
-                file.Dispose();
+                paged=new(modelPath,layers.SelectMany(l=>new[]{l.Q,l.K,l.V,l.O,l.Gate,l.Up,l.Down,l.PleGate,l.PleOutput}).OfType<GgufWeights.Tensor>().Append(embedding).Append(pleProjection).Append(pleEmbedding),
+                    execution.Memory,file.BackingHandle);
             }
         }
         catch{file.Dispose();throw;}

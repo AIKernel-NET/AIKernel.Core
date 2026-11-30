@@ -23,6 +23,18 @@ The host supplies the GGUF path and registration. The Kernel verifies the checkp
 
 **Migration schedule.** The five direct types and the old `Open` method issue compiler warnings in 0.3 on .NET 10. Their removal is planned for 0.4 on .NET 11. Hosts that deliberately pin a diagnostic or experimental accelerator mode can continue using its explicit 0.3 entry point during migration.
 
+## File admission and template provenance
+
+The registered session and the legacy `DenseModelRegistration.Open(...)` both use the VFS admission path. Direct Qwen, Gemma and GPT-OSS loads check the GGUF header, tensor bounds, final zero padding and template evidence on the backing used for execution. CPU paging uses that verified backing. GGUF file inspection performs the same structural and static template checks while reading the header and final padding. With the stream overload, keep the stream stable until the call returns.
+
+The Kernel records SHA-256 separately for embedded GGUF templates and the template sources in `tokenizer_config.json` and `chat_template.jinja`, when present. It treats those files as data and uses its built-in model-family templates for generation. For direct GGUF loads, the initial inspection supplies the evidence that the Kernel verifies on the stable backing. The mounted paths compare the backing with the evidence recorded at registration.
+
+- **Path revision** comes from the cache layout `snapshots/<revision>`. It describes the local path.
+- **Catalog revision** comes from the exact approved snapshot content recorded in the Kernel's catalog. If both revisions are present, they must match. For local copies, the catalog can still identify approved content.
+- **Unavailable path revision** records `not_huggingface_snapshot_path` for other paths and `stream_without_path` for inputs supplied as streams. GGUF entries without a checkpoint revision in the catalog use their existing content checks. A newly opened snapshot goes through admission again.
+
+On Linux the Kernel pins a private disk backing. `AIKERNEL_MODEL_MOUNT_MAX_BYTES` sets the per-candidate temporary copy limit as a positive decimal byte count (default 32 GiB). The Kernel checks the remaining budget before each copy, bounds the number of bytes copied, rejects file-length changes and validates the pinned data before opening a session. This disk limit is separate from RAM paging budgets and applies to each candidate.
+
 ## Placement and memory
 
 ### Qwen3-0.6B CPU snapshots

@@ -7,10 +7,21 @@ using AIKernel.Vfs.Models;
 
 namespace AIKernel.Kernel.Inference;
 
-/// <summary>Static admission evidence. Execution continues to use the reviewed template built into each family.</summary>
-internal sealed record ModelTemplateAdmission(string? Revision, ImmutableSortedDictionary<string, string> Digests)
+internal sealed record ModelRevisionEvidence(string? PathRevision, string? CatalogRevision, string? PathRevisionUnavailableReason)
 {
-    private const int MaximumTemplateBytes = 256 * 1024;
+    internal static ModelRevisionEvidence FromMount(ModelMount? mount, string? catalogRevision)
+    {
+        string? observed = mount?.HuggingFaceRevision;
+        if (observed is not null && catalogRevision is not null && observed != catalogRevision)
+            throw ModelRejections.Reject("unverified_model_revision", "The requested snapshot revision has no matching admission evidence.");
+        string? unavailable = observed is not null ? null : mount is null ? "stream_without_path" : "not_huggingface_snapshot_path";
+        return new(observed, catalogRevision, unavailable);
+    }
+}
+
+/// <summary>Static admission evidence. Execution continues to use the reviewed template built into each family.</summary>
+internal sealed record ModelTemplateAdmission(ModelRevisionEvidence Revision, ImmutableSortedDictionary<string, string> Digests)
+{
     private const string GgufTemplate = "tokenizer.chat_template";
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly Regex UnsafeText = new(
@@ -20,7 +31,7 @@ internal sealed record ModelTemplateAdmission(string? Revision, ImmutableSortedD
         @"\b(?:always|must|force)\s+(?:start|begin|prefix)\s+(?:the\s+|your\s+)?(?:reply|response|answer)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    internal static ModelTemplateAdmission Inspect(ModelMount mount, GgufDirectory? gguf = null)
+    internal static ModelTemplateAdmission Inspect(ModelMount? mount, GgufDirectory? gguf = null, string? catalogRevision = null)
     {
         var digests = ImmutableSortedDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         if (gguf is not null)
@@ -30,17 +41,17 @@ internal sealed record ModelTemplateAdmission(string? Revision, ImmutableSortedD
                     Add(digests, name, value as string);
         }
 
-        if (mount.Files.ContainsKey("tokenizer_config.json"))
+        if (mount?.Files.ContainsKey("tokenizer_config.json") == true)
         {
             using var config = mount.Json("tokenizer_config.json");
             if (config.RootElement.TryGetProperty("chat_template", out var template))
                 AddTokenizerTemplates(digests, template);
         }
 
-        if (mount.Files.TryGetValue("chat_template.jinja", out var jinja))
+        if (mount?.Files.TryGetValue("chat_template.jinja", out var jinja) == true)
         {
             using var stream = jinja.Open();
-            if (stream.Length > MaximumTemplateBytes) throw InvalidTemplate();
+            if (stream.Length > ModelMount.MaximumTemplateBytes) throw InvalidTemplate();
             var bytes = new byte[(int)stream.Length];
             stream.ReadExactly(bytes);
             try { Validate(Utf8.GetString(bytes)); }
@@ -48,12 +59,14 @@ internal sealed record ModelTemplateAdmission(string? Revision, ImmutableSortedD
             digests.Add("chat_template.jinja", Convert.ToHexStringLower(SHA256.HashData(bytes)));
         }
 
-        return new(mount.HuggingFaceRevision, digests.ToImmutable());
+        return new(ModelRevisionEvidence.FromMount(mount, catalogRevision), digests.ToImmutable());
     }
 
     internal void Verify(ModelMount mount, GgufDirectory? gguf = null)
+        => Verify(Inspect(mount, gguf, Revision.CatalogRevision));
+
+    internal void Verify(ModelTemplateAdmission current)
     {
-        var current = Inspect(mount, gguf);
         if (Revision != current.Revision || !Digests.SequenceEqual(current.Digests))
             throw ModelRejections.Reject("model_template_changed", "Model template evidence differs from its registration.");
     }
@@ -89,7 +102,7 @@ internal sealed record ModelTemplateAdmission(string? Revision, ImmutableSortedD
 
     private static void Validate(string text)
     {
-        if (Utf8.GetByteCount(text) > MaximumTemplateBytes) throw InvalidTemplate();
+        if (Utf8.GetByteCount(text) > ModelMount.MaximumTemplateBytes) throw InvalidTemplate();
         if (UnsafeText.IsMatch(text.Normalize(NormalizationForm.FormKC)))
             throw ModelRejections.Reject("model_template_rejected", "Model template did not pass static admission checks.");
     }

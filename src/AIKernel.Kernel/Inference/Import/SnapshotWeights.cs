@@ -18,7 +18,7 @@ internal sealed class SnapshotWeights : IDenseModelWeights
 
     internal static SnapshotWeights Open(string path, DenseRegistrationDocument profile, int context, GgufMemoryOptions? budget)
     {
-        using var files = SnapshotSource.Open(path, profile);
+        using var files = SnapshotSource.Open(profile);
         var tensors = SnapshotSource.Tensors(files, profile.ReaderId);
         var storage = new SnapshotMatrixStore();
         try

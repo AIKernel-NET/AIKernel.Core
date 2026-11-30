@@ -12,10 +12,8 @@ internal sealed record MountedDocument : DenseRegistrationDocument
         var stream = Mount.PrimaryFile.Open();
         try
         {
-            var directory = GgufDirectory.Read(stream);
-            directory.VerifyEndOfTensorData(stream);
-            Templates.Verify(Mount, directory);
-            return new GgufWeights(stream, map, Rotary!.Normalize(directory));
+            var admitted = GgufAdmission.Read(stream, Mount, Templates);
+            return new GgufWeights(stream, map, admitted with { Directory = Rotary!.Normalize(admitted.Directory) });
         }
         catch { stream.Dispose(); throw; }
     }
@@ -45,9 +43,10 @@ internal sealed class MountedSnapshotFiles : SnapshotFiles
 
 internal static class SnapshotSource
 {
-    internal static SnapshotFiles Open(string path, DenseRegistrationDocument profile)
+    internal static SnapshotFiles Open(DenseRegistrationDocument profile)
     {
-        if (profile is not MountedDocument mounted) return SnapshotFiles.Open(path, profile);
+        if (profile is not MountedDocument mounted)
+            throw new InvalidDataException("Registered snapshots must pass VFS admission before opening weights.");
         mounted.Templates.Verify(mounted.Mount);
         return MountedSnapshotFiles.Acquire(mounted.Mount);
     }

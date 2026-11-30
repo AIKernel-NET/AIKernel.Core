@@ -25,7 +25,7 @@ internal sealed class ModelMount : IDisposable
     {
         Root = root;
         blobs = MountPaths.BlobRoot(root);
-        maximumCopyBytes = OperatingSystem.IsLinux() ? ReadCopyLimit() : long.MaxValue;
+        maximumCopyBytes = OperatingSystem.IsWindows() ? long.MaxValue : ReadCopyLimit();
     }
 
     private static long ReadCopyLimit()

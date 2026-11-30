@@ -100,7 +100,8 @@ public sealed class ModelRegistrationTests
         {
             File.WriteAllBytes(path, new byte[4096]);
             var view = new ModelTensor(0, 32, 32, 128, "F32", 1, 4);
-            using (var pages = new TensorPageStore(path, [view, view],
+            using (var source = File.OpenRead(path))
+            using (var pages = new TensorPageStore(source.SafeFileHandle, [view, view],
                 new(7_000_000_000, 8192, 8192, 64L << 20, dir.FullName), 4096))
             {
                 Assert.Equal(4096L, pages.RamUsage.ReservedBytes);

@@ -3,19 +3,19 @@ namespace AIKernel.Kernel.Inference;
 /// <summary>CPU weight paging through AIKernel virtual memory. Budgets are decimal bytes.</summary>
 public record GgufMemoryOptions
 {
-    internal TensorPageStore OpenDense(string path, IEnumerable<ModelTensor> tensors, GgufWeights file)
-        => PagedWeightSetup.Open(path, tensors, this, file.BackingHandle);
+    internal TensorPageStore OpenDense(IEnumerable<ModelTensor> tensors, GgufWeights file)
+        => PagedWeightSetup.Open(tensors, this, file.BackingHandle);
 
     internal TensorPageStore OpenSnapshot(FileStream file, IEnumerable<ModelTensor> tensors)
-        => PagedWeightSetup.Open(file.Name, tensors, this, file.SafeFileHandle);
+        => PagedWeightSetup.Open(tensors, this, file.SafeFileHandle);
 
-    internal GgufPagedWeights OpenExperts(string path, IEnumerable<GgufWeights.Tensor> tensors, GgufWeights file)
-        => PagedWeightSetup.OpenExperts(path, tensors, this, file.BackingHandle);
+    internal GgufPagedWeights OpenExperts(IEnumerable<GgufWeights.Tensor> tensors, GgufWeights file)
+        => PagedWeightSetup.OpenExperts(tensors, this, file.BackingHandle);
 
-    internal GgufPagedWeights CreateExpertStore(string path, IEnumerable<GgufWeights.Tensor> tensors,
+    internal GgufPagedWeights CreateExpertStore(IEnumerable<GgufWeights.Tensor> tensors,
         Microsoft.Win32.SafeHandles.SafeFileHandle handle) => ExpertFrequency.Enabled
-        ? new FrequencyPagedWeights(path, tensors, this, handle)
-        : new GgufPagedWeights(path, tensors, this, 1 << 20, handle);
+        ? new FrequencyPagedWeights(handle, tensors, this)
+        : new GgufPagedWeights(handle, tensors, this, 1 << 20);
 
     /// <summary>Opt-in retention for paged GPT-OSS experts. Its allowance is part of WeightCacheBytes.</summary>
     public ExpertFrequencyOptions ExpertFrequency

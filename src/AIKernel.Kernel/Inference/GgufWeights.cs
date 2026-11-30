@@ -36,8 +36,8 @@ internal sealed unsafe class GgufWeights : IDisposable
     internal string[] Tokens => (string[])Metadata["tokenizer.ggml.tokens"];
     internal string[] Merges => (string[])Metadata["tokenizer.ggml.merges"];
 
-    internal GgufWeights(string path, bool mapTensorData = true)
-        : this(GgufAdmission.OpenStandalone(path), mapTensorData) { }
+    internal GgufWeights(string path, bool mapTensorData = true, Action<FileStream, GgufDirectory>? verifyBacking = null)
+        : this(GgufAdmission.OpenStandalone(path, verifyBacking), mapTensorData) { }
 
     private GgufWeights((FileStream Stream, GgufAdmission Evidence) opened, bool mapTensorData)
         : this(opened.Stream, mapTensorData, opened.Evidence) { }

@@ -8,16 +8,17 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     internal TensorPageStore? _pages;
 
     internal static IDenseModelWeights Open(string path, int context, int? device, long gpuBudget,
-        bool vulkan, bool q8, CudaQ8Kernel? kernel, GgufMemoryOptions? memory, DenseModelRegistration? registration)
+        bool vulkan, bool q8, CudaQ8Kernel? kernel, GgufMemoryOptions? memory, DenseModelRegistration? registration,
+        Action<FileStream, GgufDirectory>? verifyBacking)
     {
-        var file = OpenFile(path, memory is null, registration);
+        var file = MountedGguf.OpenFile(path, memory is null, registration, verifyBacking);
         try
         {
             var shape = GgufDenseShape.Read(file, context, device.HasValue, q8, memory is not null);
             shape = registration?.BindShape(shape) ?? shape;
             registration?.CheckTokenizer(file);
             var weights = new GgufDenseWeights(file, shape);
-            weights.ConfigureStorage(path, device, gpuBudget, vulkan, kernel, memory);
+            weights.ConfigureStorage(device, gpuBudget, vulkan, kernel, memory);
             return weights;
         }
         catch
@@ -26,9 +27,6 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
             throw;
         }
     }
-
-    private static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration)
-        => MountedGguf.OpenFile(path, map, registration);
 
     private GgufDenseWeights(GgufWeights file, Qwen3ModelDefinition shape)
     {
@@ -42,10 +40,10 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
         Layers = Enumerable.Range(0, shape.LayerCount).Select(ReadLayer).ToArray();
     }
 
-    private void ConfigureStorage(string path, int? device, long gpuBudget, bool vulkan, CudaQ8Kernel? kernel, GgufMemoryOptions? memory)
+    private void ConfigureStorage(int? device, long gpuBudget, bool vulkan, CudaQ8Kernel? kernel, GgufMemoryOptions? memory)
     {
         if (memory is not null)
-            _pages = OpenPages(path, memory);
+            _pages = memory.OpenDense(Backings, _file);
         if (device.HasValue)
             Device = OpenDevice(device.Value, gpuBudget, vulkan, kernel);
     }
@@ -55,9 +53,6 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     internal static TensorPageBudget PageBudget(GgufMemoryOptions options)
         => new(options.MaximumResidentBytes, options.WeightCacheBytes, options.InitialWeightCacheBytes,
             options.RuntimeReserveBytes, options.SwapDirectory);
-
-    private TensorPageStore OpenPages(string path, GgufMemoryOptions memory)
-        => memory.OpenDense(path, Backings, _file);
 
     private IMatrixOffload OpenDevice(int device, long budget, bool vulkan, CudaQ8Kernel? kernel)
         => DenseDevices.Open(_file, device, budget, vulkan, kernel);

@@ -153,16 +153,29 @@ public sealed partial class BonsaiCtgCouncilEvaluator : ICouncilEvaluator,IDispo
         this.rules=ValidateRules(rules,responseMode);this.responseMode=responseMode;this.clock=clock??KernelClock.System();
         this.evaluationTimeout=ValidateTimeout(evaluationTimeout);
         if(maximumPrefixCacheBytes<0||maximumPrefixCacheBytes>2L<<30)throw new ArgumentOutOfRangeException(nameof(maximumPrefixCacheBytes));
-        using(var stream=File.OpenRead(modelPath))modelHash=Convert.ToHexStringLower(SHA256.HashData(stream));
-        if(expectedModelSha256 is not {Length:64} || !string.Equals(modelHash,expectedModelSha256,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Bonsai model digest mismatch.");
-        var info=GgufModelInspector.Inspect(modelPath);
-        if(info.Architecture!="qwen3" || info.StoredParameters is <1_500_000_000 or >2_000_000_000)throw new NotSupportedException("This evaluator requires the pinned Bonsai 1.7B family.");
-        model=new(modelPath,cpuThreads,2048,"auto");model.ConfigureTrustedPrefixCache(ReadingContract(responseMode) is null?3:4,maximumPrefixCacheBytes);
+        if (expectedModelSha256 is not { Length: 64 } || !expectedModelSha256.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Bonsai model digest mismatch.");
+        var checkpoint = new DenseCheckpoint(modelPath, VerifyBacking: (stream, directory) =>
+            VerifyModelBacking(stream, directory, expectedModelSha256));
+        model = new(checkpoint, cpuThreads, 2048, null, 0, instructionSet: "auto");
+        modelHash = expectedModelSha256.ToLowerInvariant();
+        model.ConfigureTrustedPrefixCache(ReadingContract(responseMode) is null ? 3 : 4, maximumPrefixCacheBytes);
         select=model.ClassifyAsync;
         if (UsesCompletedReasons(responseMode) || responseMode == BonsaiCtgResponseMode.RoutedEvidenceVotes)
             retryReason = (system, user, token) => model.GenerateAsync(system, user, 256, token);
         classify=(system,user,token)=>model.GenerateAsync(system,user,responseMode is BonsaiCtgResponseMode.CitedDirectVotes or BonsaiCtgResponseMode.CitedFindings or BonsaiCtgResponseMode.CanonicalFindings?256:192,token);
     }
+    private static void VerifyModelBacking(FileStream stream, GgufDirectory directory, string expectedSha256)
+    {
+        stream.Position = 0;
+        string actual = Convert.ToHexStringLower(SHA256.HashData(stream));
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Bonsai model digest mismatch.");
+        if (directory.Metadata.GetValueOrDefault("general.architecture") is not "qwen3" ||
+            directory.Parameters is <1_500_000_000 or >2_000_000_000)
+            throw new NotSupportedException("This evaluator requires the pinned Bonsai 1.7B family.");
+    }
+
     internal BonsaiCtgCouncilEvaluator(Func<string,string,CancellationToken,Task<CpuGeneration>> classify,IReadOnlyDictionary<CouncilKind,BonsaiCouncilRule> rules,IKernelClock? clock=null,
         BonsaiCtgResponseMode responseMode=BonsaiCtgResponseMode.DirectVotes,
         Func<string,string,IReadOnlyList<string>,CancellationToken,Task<CpuGeneration>>? select=null,

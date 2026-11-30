@@ -13,7 +13,7 @@ internal sealed record MountedDocument : DenseRegistrationDocument
         try
         {
             var admitted = GgufAdmission.Read(stream, Mount, Templates);
-            return new GgufWeights(stream, map, admitted with { Directory = Rotary!.Normalize(admitted.Directory) });
+            return new GgufWeights(stream, map, admitted.ApplyRotarySupplement(Rotary!));
         }
         catch { stream.Dispose(); throw; }
     }

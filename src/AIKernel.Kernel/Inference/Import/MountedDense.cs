@@ -78,12 +78,14 @@ internal static class MountedDense
         var path = Path.Combine(model.Root, model.Primary + ".lock.json");
         using var stream = File.OpenRead(path);
         MountPaths.CheckOpened(stream.SafeFileHandle, model.Root, MountPaths.BlobRoot(model.Root));
-        VerifyLock(stream, expected, model);
+        const long maximumLockBytes = 1024 * 1024;
+        if (stream.Length > maximumLockBytes) throw new InvalidDataException("Model lock exceeds limit.");
+        using var backing = MountPaths.OpenStable(stream, maximumLockBytes, CancellationToken.None);
+        VerifyLock(backing, expected, model);
     }
 
     private static void VerifyLock(FileStream stream, string expected, ModelMount model)
     {
-        if (stream.Length > 1024 * 1024) throw new InvalidDataException("Model lock exceeds limit.");
         ProfileReader.VerifyWeights(stream, expected);
         using var document = System.Text.Json.JsonDocument.Parse(stream,
             new System.Text.Json.JsonDocumentOptions { AllowDuplicateProperties = false });

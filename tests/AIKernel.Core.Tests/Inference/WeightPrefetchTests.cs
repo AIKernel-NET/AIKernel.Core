@@ -116,7 +116,8 @@ public sealed class WeightPrefetchTests
             File.WriteAllBytes(path, new byte[3 * size]);
             var tensors = Enumerable.Range(0, 3).Select(i => new ModelTensor(i * size, 1, size / 4, size, "F32", 1, 4)).ToArray();
             var memory = new GgufMemoryOptions { SwapDirectory = directory.FullName, WeightCacheBytes = 2 * size, Prefetch = new() { Enabled = true } };
-            using var store = new TensorPageStore(path, tensors, GgufDenseWeights.PageBudget(memory), size).Configure(memory);
+            using var source = File.OpenRead(path);
+            using var store = new TensorPageStore(source.SafeFileHandle, tensors, GgufDenseWeights.PageBudget(memory), size).Configure(memory);
             store.VisitRow(tensors[0], 0, _ => { });
             var hints = Assert.IsType<WeightPageHints>(store.Hints);
             hints.Selected(1, [1]);

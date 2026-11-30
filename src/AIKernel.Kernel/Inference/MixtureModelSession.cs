@@ -73,7 +73,7 @@ public partial class MixtureModelSession : IModelSession
             outputNorm = Vector("output_norm.weight",Width);
             layers = Enumerable.Range(0,Layers).Select(i => LoadLayer(i, Width, Experts, AttentionWidth, KvWidth, Heads)).ToArray();
             chat = new(file);
-            if (memory is not null) pages = memory.OpenExperts(modelPath, MatrixTensors(), file);
+            if (memory is not null) pages = memory.OpenExperts(MatrixTensors(), file);
         }
         catch { file.Dispose(); throw; }
     }

@@ -11,7 +11,7 @@ internal static class MountedGguf
         using var stream = asset.Open();
         var admitted = GgufAdmission.Read(stream, mount);
         var supplement = RotarySupplement.Verify(asset.Digest, admitted.Directory);
-        using var file = new GgufWeights(stream, false, admitted with { Directory = supplement.Normalize(admitted.Directory) });
+        using var file = new GgufWeights(stream, false, admitted.ApplyRotarySupplement(supplement));
         return Describe(mount, file, supplement, admitted.Templates);
     }
 
@@ -52,9 +52,10 @@ internal static class MountedGguf
             Convert.ToHexStringLower(EmbeddedTokenizerDigest.Compute(file)),s), mount, supplement, templates);
     }
 
-    internal static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration)
+    internal static GgufWeights OpenFile(string path, bool map, DenseModelRegistration? registration,
+        Action<FileStream, GgufDirectory>? verifyBacking)
     {
-        if (registration is null) return new GgufWeights(path, map);
+        if (registration is null) return new GgufWeights(path, map, verifyBacking);
         if (registration._document is MountedDocument mounted) return mounted.OpenGguf(map);
         throw new InvalidDataException("Registered GGUF models must pass VFS admission before opening weights.");
     }

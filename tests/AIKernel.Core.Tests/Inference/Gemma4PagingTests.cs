@@ -1,6 +1,7 @@
 using AIKernel.Kernel.Inference;
 using AIKernel.Kernel.Memory;
 using AIKernel.Core.Memory;
+using AIKernel.Vfs.Models;
 using System.Runtime.InteropServices;
 
 namespace AIKernel.Core.Tests.Inference;
@@ -14,12 +15,13 @@ public sealed class Gemma4PagingTests
         try
         {
             File.WriteAllBytes(path,new byte[64]);
-            Assert.Throws<OutOfMemoryException>(()=>new Gemma4PagedWeights(path,[new GgufWeights.Tensor(0,1,32,1)],new()
+            using (var source = File.OpenRead(path))
+            Assert.Throws<OutOfMemoryException>(()=>new Gemma4PagedWeights(source.SafeFileHandle,[new GgufWeights.Tensor(0,1,32,1)],new()
             {
                 SwapDirectory=dir.FullName,WeightCacheBytes=Gemma4PagedWeights.PageBytes,
                 MaximumResidentBytes=256L<<20,RuntimeReserveBytes=240L<<20
             }));
-            // The arena was created before RSS admission failed; no swap file or backing handle may survive.
+            // The arena was created before RSS admission failed; no swap file may survive.
             using(File.Open(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}
             Assert.Single(dir.EnumerateFileSystemInfos());
         }
@@ -34,7 +36,8 @@ public sealed class Gemma4PagingTests
         {
             using(var file=File.Create(path))
             {file.SetLength(tensor.ByteLength);file.Write(MemoryMarshal.AsBytes(Enumerable.Repeat((Half)2,32).ToArray().AsSpan()));file.Position=tensor.ByteLength-64;file.Write(MemoryMarshal.AsBytes(Enumerable.Repeat((Half)3,32).ToArray().AsSpan()));}
-            using(var weights=new Gemma4PagedWeights(path,[tensor],new()
+            using(var source=File.OpenRead(path))
+            using(var weights=new Gemma4PagedWeights(source.SafeFileHandle,[tensor],new()
             {
                 SwapDirectory=dir.FullName,WeightCacheBytes=Gemma4PagedWeights.PageBytes,
                 InitialWeightCacheBytes=Gemma4PagedWeights.PageBytes
@@ -55,6 +58,34 @@ public sealed class Gemma4PagingTests
         }
         finally{File.Delete(path);dir.Delete();}
     }
+    [Fact]
+    public void GemmaPagesKeepUsingThePinnedBacking()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+
+        var directory = Directory.CreateTempSubdirectory("gemma-pinned-");
+        string path = Path.Combine(directory.FullName, "weights.bin");
+        try
+        {
+            var payload = MemoryMarshal.AsBytes(Enumerable.Repeat((Half)5, 32).ToArray().AsSpan()).ToArray();
+            File.WriteAllBytes(path, payload);
+            using var source = File.OpenRead(path);
+            using var backing = MountPaths.OpenStable(source, payload.Length, TestContext.Current.CancellationToken);
+            File.WriteAllBytes(path, new byte[payload.Length]);
+
+            var tensor = new GgufWeights.Tensor(0, 1, 32, 1);
+            using var weights = new Gemma4PagedWeights(backing.SafeFileHandle, [tensor], new()
+            {
+                SwapDirectory = directory.FullName,
+                WeightCacheBytes = Gemma4PagedWeights.PageBytes
+            });
+            var row = new float[32];
+            weights.ReadRow(tensor, 0, row);
+            Assert.All(row, value => Assert.Equal(5, value));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public void TrimmingVirtualMemoryPreservesEncryptedDirtyPages()
     {

@@ -92,6 +92,18 @@ public sealed class ModelIntakeTests : IDisposable
             ModelTemplateAdmission.Inspect(newRevision, catalogRevision: first.Name)).Data[ModelRejections.Reason]);
     }
 
+    [Theory]
+    [InlineData("unversioned")]
+    [InlineData("gggggggggggggggggggggggggggggggggggggggg")]
+    public void SnapshotDirectoryWithoutAHexRevisionSuppliesNoPathRevision(string name)
+    {
+        var snapshot = root.CreateSubdirectory("snapshots").CreateSubdirectory(name);
+        using var mount = new ModelMount(snapshot.FullName);
+        var evidence = ModelTemplateAdmission.Inspect(mount);
+        Assert.Null(evidence.Revision.PathRevision);
+        Assert.Equal("not_huggingface_snapshot_path", evidence.Revision.PathRevisionUnavailableReason);
+    }
+
     [Fact]
     public void ReopeningMountedGgufRejectsMismatchedTemplateEvidence()
     {
@@ -182,6 +194,92 @@ public sealed class ModelIntakeTests : IDisposable
         using var stream = File.OpenRead(path);
         var actual = Assert.Throws<InvalidDataException>(() => MountPaths.OpenStable(stream, 1, TestContext.Current.CancellationToken));
         Assert.Equal("model_mount_copy_limit", actual.Data[ModelRejections.Reason]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(32)]
+    [InlineData(4096)]
+    public void GgufAcceptsSupportedAlignmentBoundaries(int alignment)
+    {
+        using var fixture = LayoutFixture((uint)alignment, 4, [("first", 0, 1)], alignment, Math.Max(4, alignment));
+        Assert.Single(GgufModelInspector.Inspect(fixture).Tensors);
+    }
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(3, 4)]
+    [InlineData(4097, 4)]
+    [InlineData(8192, 4)]
+    [InlineData(32, 5)]
+    public void GgufRejectsInvalidAlignmentWithReason(int alignment, int metadataType)
+    {
+        using var fixture = LayoutFixture((uint)alignment, (uint)metadataType, [("first", 0, 1)], 32, 4);
+        var error = Assert.Throws<InvalidDataException>(() => GgufModelInspector.Inspect(fixture));
+        Assert.Equal("gguf_invalid_alignment", error.Data[ModelRejections.Reason]);
+    }
+
+    [Fact]
+    public void GgufValidatesPaddingInOffsetOrder()
+    {
+        using var fixture = LayoutFixture(32, 4, [("second", 32, 1), ("first", 0, 1)], 32, 36);
+        Assert.Equal(2, GgufModelInspector.Inspect(fixture).Tensors.Length);
+    }
+
+    [Fact]
+    public void GgufRejectsAnEmptyTensorDirectoryWithReason()
+    {
+        using var fixture = LayoutFixture(32, 4, [], 32, 0);
+        var error = Assert.Throws<InvalidDataException>(() => GgufModelInspector.Inspect(fixture));
+        Assert.Equal("gguf_empty_tensor_directory", error.Data[ModelRejections.Reason]);
+    }
+
+    [Fact]
+    public void GgufRejectsDuplicateNamesAndOutOfBoundsTensors()
+    {
+        using var duplicate = LayoutFixture(32, 4, [("same", 0, 1), ("same", 32, 1)], 32, 36);
+        using var outOfBounds = LayoutFixture(32, 4, [("first", 0, 2)], 32, 4);
+        Assert.Throws<InvalidDataException>(() => GgufModelInspector.Inspect(duplicate));
+        Assert.Throws<InvalidDataException>(() => GgufModelInspector.Inspect(outOfBounds));
+    }
+
+    [Theory]
+    [InlineData(32, 64, 1, -1, "gguf_unexpected_tensor_gap")]
+    [InlineData(0, 64, 1, -1, "gguf_unexpected_tensor_gap")]
+    [InlineData(0, 32, 1, 4, "gguf_nonzero_tensor_padding")]
+    [InlineData(0, 32, 16, -1, "gguf_overlapping_tensors")]
+    public void GgufRejectsLeadingAndInteriorGapsAndOverlap(int first, int second, int firstWidth, int nonzero, string code)
+    {
+        using var fixture = LayoutFixture(32, 4, [("first", first, firstWidth), ("second", second, 1)], 32, Math.Max(first + 4 * firstWidth, second + 4), nonzero);
+        var error = Assert.Throws<InvalidDataException>(() => GgufModelInspector.Inspect(fixture));
+        Assert.Equal(code, error.Data[ModelRejections.Reason]);
+    }
+
+    private static MemoryStream LayoutFixture(uint alignment, uint type, (string Name, int Offset, int Columns)[] tensors,
+        int physicalAlignment, int dataLength, int nonzero = -1)
+    {
+        var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        writer.Write("GGUF"u8);
+        writer.Write(3u);
+        writer.Write((ulong)tensors.Length);
+        writer.Write(1UL);
+        Text(writer, "general.alignment");
+        writer.Write(type);
+        writer.Write(alignment);
+        foreach (var tensor in tensors)
+        {
+            Text(writer, tensor.Name);
+            writer.Write(1u);
+            writer.Write((ulong)tensor.Columns);
+            writer.Write(0u);
+            writer.Write((ulong)tensor.Offset);
+        }
+        writer.Write(new byte[(int)(-stream.Length & (physicalAlignment - 1))]);
+        var data = new byte[dataLength];
+        if (nonzero >= 0) data[nonzero] = (byte)'x';
+        writer.Write(data);
+        return stream;
     }
 
     private static MountedDocument Document(ModelMount mount, ModelTemplateAdmission templates) =>

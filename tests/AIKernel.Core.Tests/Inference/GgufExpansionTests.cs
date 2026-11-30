@@ -137,12 +137,12 @@ public sealed class GgufExpansionTests
         var options = new ParallelOptions { MaxDegreeOfParallelism = 2 };
         string backend = QuantizedCpuMatrix.Resolve("auto");
         QuantizedCpuMatrix.Multiply(mapped, tensor, input, expected, options, backend);
-        using var pages = new GgufPagedWeights(fixture.Path, [tensor], new()
+        using var pages = new GgufPagedWeights(source.BackingHandle, [tensor], new()
         {
             MaximumResidentBytes = 6_000_000_000,
             WeightCacheBytes = pageBytes,
             SwapDirectory = System.IO.Path.GetTempPath()
-        }, pageBytes, source.BackingHandle);
+        }, pageBytes);
         for (int pass = 0; pass < 2; pass++)
         {
             pages.VisitRows(tensor, default, (pointer, first, count) =>
@@ -173,7 +173,7 @@ public sealed class GgufExpansionTests
         var slices=Enumerable.Range(0,experts).Select(e=>directory.Tensors["experts"].MatrixSlice(e)).ToArray();
         // Two rows per page, one resident page. Every slice crosses a page boundary.
         var options=new GgufMemoryOptions { WeightCacheBytes=2*stride, SwapDirectory=Path.GetTempPath() };
-        using var pages=new GgufPagedWeights(fixture.Path,slices,options,2*stride,directory.BackingHandle);
+        using var pages=new GgufPagedWeights(directory.BackingHandle,slices,options,2*stride);
         float[] input=Enumerable.Range(1,32).Select(i=>i*.25f).ToArray();
         float[] bias=Enumerable.Range(0,rows*experts).Select(i=>i+.5f).ToArray();
         var parallel=new ParallelOptions { MaxDegreeOfParallelism=2 };

@@ -94,8 +94,8 @@ public partial class GemmaTextSession : IModelSession
             }
             if(execution.Memory is not null)
             {
-                paged=new(modelPath,layers.SelectMany(l=>new[]{l.Q,l.K,l.V,l.O,l.Gate,l.Up,l.Down,l.PleGate,l.PleOutput}).OfType<GgufWeights.Tensor>().Append(embedding).Append(pleProjection).Append(pleEmbedding),
-                    execution.Memory,file.BackingHandle);
+                paged=new(file.BackingHandle,layers.SelectMany(l=>new[]{l.Q,l.K,l.V,l.O,l.Gate,l.Up,l.Down,l.PleGate,l.PleOutput}).OfType<GgufWeights.Tensor>().Append(embedding).Append(pleProjection).Append(pleEmbedding),
+                    execution.Memory);
             }
         }
         catch{file.Dispose();throw;}

@@ -82,7 +82,7 @@ internal static class MountPaths
     internal static void ValidateCopyLength(long length, long maximumCopyBytes)
     {
         if (length > maximumCopyBytes)
-            throw ModelRejections.Reject("model_mount_copy_limit", "Model candidate exceeds the Linux temporary backing byte limit.");
+            throw ModelRejections.Reject("model_mount_copy_limit", "Model candidate exceeds the temporary backing byte limit.");
     }
 
     private static InvalidDataException ChangedDuringCopy() =>

@@ -14,7 +14,7 @@ public sealed record GgufModelInfo(string Architecture, string? TokenizerModel, 
 /// <summary>Inspects GGUF storage independently of the supported execution architectures.</summary>
 public static class GgufModelInspector
 {
-    /// <summary>Checks the bounded header, final padding and nearby template metadata without loading tensor payloads.</summary>
+    /// <summary>Checks tensor layout and nearby template metadata without loading tensor payloads.</summary>
     public static GgufModelInfo Inspect(string path, GgufReadLimits? limits = null)
     {
         string fullPath = Path.GetFullPath(path);
@@ -24,7 +24,7 @@ public static class GgufModelInspector
         return Inspect(stream, sidecars, limits);
     }
     /// <summary>Inspects a seekable stream whose Length is the full file size. Leaves the stream open.
-    /// Checks the header, embedded templates and final padding. The caller must keep the stream stable during inspection.</summary>
+    /// Checks tensor layout and embedded templates. The caller must keep the stream stable during inspection.</summary>
     public static GgufModelInfo Inspect(Stream stream, GgufReadLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -33,8 +33,7 @@ public static class GgufModelInspector
 
     private static GgufModelInfo Inspect(Stream stream, ModelMount? mount, GgufReadLimits? limits)
     {
-        var first = GgufAdmission.Read(stream, mount, limits: limits);
-        var directory = GgufAdmission.Read(stream, mount, first.Templates, limits).Directory;
+        var directory = GgufAdmission.Read(stream, mount, limits: limits).Directory;
         var tensors=directory.Tensors.OrderBy(x=>x.Key,StringComparer.Ordinal).Select(x=>new GgufTensorInfo(
             x.Key,x.Value.Dimensions,x.Value.Type,x.Value.Encoding.Name,x.Value.Offset,x.Value.ByteLength,x.Value.Encoding.CpuReference)).ToImmutableArray();
         return new(directory.Metadata.GetValueOrDefault("general.architecture") as string??"unknown",

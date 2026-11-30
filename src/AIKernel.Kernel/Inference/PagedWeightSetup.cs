@@ -27,12 +27,12 @@ internal static class PagedWeightSetup
         catch { store.Dispose(); throw; }
     }
 
-    internal static TensorPageStore Open(string path, IEnumerable<ModelTensor> tensors, GgufMemoryOptions memory, SafeFileHandle handle)
-        => new TensorPageStore(path, tensors, GgufDenseWeights.PageBudget(memory), backingHandle: handle).Configure(memory);
+    internal static TensorPageStore Open(IEnumerable<ModelTensor> tensors, GgufMemoryOptions memory, SafeFileHandle handle)
+        => new TensorPageStore(handle, tensors, GgufDenseWeights.PageBudget(memory)).Configure(memory);
 
-    internal static GgufPagedWeights OpenExperts(string path, IEnumerable<GgufWeights.Tensor> tensors, GgufMemoryOptions memory, SafeFileHandle handle)
+    internal static GgufPagedWeights OpenExperts(IEnumerable<GgufWeights.Tensor> tensors, GgufMemoryOptions memory, SafeFileHandle handle)
     {
-        var store = memory.CreateExpertStore(path, tensors, handle);
+        var store = memory.CreateExpertStore(tensors, handle);
         store.Configure(memory);
         return store;
     }

@@ -1,22 +1,25 @@
-using System.Collections.Immutable;
 using System.Text;
 using AIKernel.Kernel.Inference;
 
 namespace AIKernel.Hosting;
 
-/// <summary>Owns the verified sessions opened from one configured model catalog.</summary>
+/// <summary>Owns the verified session for one configured dense model.</summary>
 public sealed class DenseModelCatalog : IDisposable
 {
-    private readonly ImmutableDictionary<string, DenseModelSession> _sessions;
+    private readonly string _modelId;
+    private readonly DenseModelSession _session;
+    private readonly string _swapDirectory;
     private int _disposed;
 
-    private DenseModelCatalog(DenseModelConfiguration configuration, long storageBytes,
-        ImmutableDictionary<string, DenseModelSession> sessions)
+    private DenseModelCatalog(DenseModelConfiguration configuration, long storageBytes, string modelId,
+        DenseModelSession session, string swapDirectory)
     {
         ModelRoot = configuration.ModelRoot;
         Budget = configuration.Budget;
         RegisteredStorageBytes = storageBytes;
-        _sessions = sessions;
+        _modelId = modelId;
+        _session = session;
+        _swapDirectory = swapDirectory;
     }
 
     /// <summary>Gets the absolute physical root used at admission.</summary>
@@ -29,28 +32,36 @@ public sealed class DenseModelCatalog : IDisposable
     public long RegisteredStorageBytes { get; }
 
     /// <summary>Validates all declarations and opens them through the Kernel registration path.</summary>
-    /// <remarks>Failure disposes all sessions opened during admission. The caller owns the returned catalog.</remarks>
+    /// <remarks>The caller owns the returned catalog. Its empty private swap directory is removed on failure or disposal.</remarks>
     public static DenseModelCatalog Open(DenseModelConfiguration configuration, CancellationToken cancellationToken = default)
+        => Open(configuration, OpenVerifiedSession, cancellationToken);
+
+    internal static DenseModelCatalog Open(DenseModelConfiguration configuration,
+        Func<AdmittedDenseModel, GgufMemoryOptions, DenseModelSession> openSession, CancellationToken cancellationToken)
     {
         configuration = DenseModelAdmission.Normalize(configuration);
-        var admission = DenseModelAdmission.Check(configuration, cancellationToken);
-        Directory.CreateDirectory(configuration.SwapDirectory);
-
-        var sessions = ImmutableDictionary.CreateBuilder<string, DenseModelSession>(StringComparer.Ordinal);
+        var (model, storageBytes) = DenseModelAdmission.Check(configuration, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var swapDirectory = DenseSwapDirectory.Create(configuration.ModelRoot, configuration.SwapDirectory);
+        DenseModelSession? session = null;
         try
         {
-            foreach (var model in admission.Models)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                sessions.Add(model.Source.ModelId, OpenSession(model, configuration));
-            }
             cancellationToken.ThrowIfCancellationRequested();
-            return new DenseModelCatalog(configuration, admission.StorageBytes, sessions.ToImmutable());
+            var memory = new GgufMemoryOptions
+            {
+                MaximumResidentBytes = configuration.Budget.RamBytes,
+                WeightCacheBytes = model.Source.WeightCacheBytes,
+                RuntimeReserveBytes = model.Source.RuntimeReserveBytes,
+                SwapDirectory = swapDirectory
+            };
+            session = openSession(model, memory);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new DenseModelCatalog(configuration, storageBytes, model.Source.ModelId, session, swapDirectory);
         }
         catch
         {
-            foreach (var session in sessions.Values)
-                session.Dispose();
+            try { session?.Dispose(); }
+            finally { DenseSwapDirectory.RemoveIfEmpty(swapDirectory); }
             throw;
         }
     }
@@ -59,8 +70,8 @@ public sealed class DenseModelCatalog : IDisposable
     public DenseModelSession GetSession(string modelId)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        return _sessions.TryGetValue(modelId, out var session)
-            ? session
+        return string.Equals(modelId, _modelId, StringComparison.Ordinal)
+            ? _session
             : throw new KeyNotFoundException($"Model '{modelId}' has no configured registration.");
     }
 
@@ -69,12 +80,12 @@ public sealed class DenseModelCatalog : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            foreach (var session in _sessions.Values)
-                session.Dispose();
+            try { _session.Dispose(); }
+            finally { DenseSwapDirectory.RemoveIfEmpty(_swapDirectory); }
         }
     }
 
-    private static DenseModelSession OpenSession(AdmittedDenseModel model, DenseModelConfiguration configuration)
+    private static DenseModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory)
     {
         var source = model.Source;
         try
@@ -85,14 +96,7 @@ public sealed class DenseModelCatalog : IDisposable
 
             using var reader = new StreamReader(profile, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             var registration = DenseModelRegistration.Parse(reader.ReadToEnd(), source.ModelId);
-            var memory = new GgufMemoryOptions
-            {
-                MaximumResidentBytes = configuration.Budget.RamBytes,
-                WeightCacheBytes = source.WeightCacheBytes,
-                RuntimeReserveBytes = source.RuntimeReserveBytes,
-                SwapDirectory = configuration.SwapDirectory
-            };
-            return registration.OpenSession(model.Checkpoint, source.CpuThreads, source.ContextTokens, memory, source.VramBytes);
+            return registration.OpenSession(model.Checkpoint, source.CpuThreads, source.ContextTokens, memory, deviceBudgetBytes: 0);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             System.Text.Json.JsonException or ArgumentException or InvalidOperationException or NotSupportedException)

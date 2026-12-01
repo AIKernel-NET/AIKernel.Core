@@ -31,14 +31,14 @@ dotnet run -c Release --no-restore --project Direct -- appsettings.local.json
 | --- | --- | ---: |
 | `ModelId`／`RegistrationFile` | モデル ID と登録プロファイル | Bonsai 1.7B |
 | `SsdBudgetMiB` | 登録したダウンロードディレクトリの合計サイズの上限 | 512 MiB（省略時） |
-| `HostResidentMiB` | Kernel が RAM 上の配分を判断する際の予算 | 1536 MiB |
+| `HostResidentMiB` | Kernel がプロセス全体の RSS と照合する RAM 予算 | 1536 MiB |
 | `RamWeightCacheMiB` | RAM に保持する重みページのキャッシュ予算 | 128 MiB |
 | `RuntimeReserveMiB` | 実行時の作業領域向けに見込む予算 | 256 MiB |
-| `VramBudgetMiB` | Kernel に渡すデバイス予算 | 0 MiB |
+| `VramBudgetMiB` | カタログとモデルの VRAM 予算。CPU で動作するこの構成では両方に 0 を指定 | 0 MiB |
 | `NpuBudgetMiB` | NPU 予算。現行の Dense 経路では 0 を指定 | 0 MiB（省略時） |
 | `SwapDirectory` | SSD 上の退避領域を置く場所 | `./swap` |
 
-RAM キャッシュを増やす場合は `RamWeightCacheMiB` を変更します。SDK はキャッシュ、作業領域、転送用の余裕を RAM 予算と照合します。この経路は現行 Kernel の RAM ページングを使うため、VRAM 予算を渡した場合も CPU を選択します。標準エラーの `backend` が実行先、`registered_storage_bytes` が登録データの論理容量です。`weight_backing_bytes_read` はページ取得の論理量で、OS のページキャッシュが応答した分も含みます。
+RAM キャッシュを増やす場合は `RamWeightCacheMiB` を変更します。SDK はキャッシュ、作業領域、転送用の余裕を RAM 予算と照合します。現行 Kernel の RSS 判定はプロセス単位のため、各カタログはモデルをちょうど1件登録します。VRAM または NPU に正の予算を指定すると、起動時にエラーになります。標準エラーの `backend` が実行先、`registered_storage_bytes` が登録データの論理容量です。`weight_backing_bytes_read` はページ取得の論理量で、OS のページキャッシュが応答した分も含みます。
 
 ## 公開版の API との接続
 
@@ -46,7 +46,7 @@ RAM キャッシュを増やす場合は `RamWeightCacheMiB` を変更します�
 - `AIKernel.Hosting.DenseModels` を追加参照すると、公開済みの Hosting 0.3.1.1 と Kernel 0.3.0.1 を組み合わせて利用できます。
 - SDK は `AIKernel.Kernel` 0.3.0.1 の `DenseModelRegistration.Parse` と `OpenSession` を呼びます。プロファイル・重み・トークナイザーの照合と VFS マウントは既存の Kernel 経路です。
 - Hosted は運用者の `SystemPrompt` をハッシュ照合付きでメモリ内の ROM に置きます。`IGuard` と `IPdp` は、この CLI のプロセス内 ID に設定済みの ROM とモデルへの操作だけを許可します。ネットワークから使うアプリでは、運用環境の認証・認可サービスを登録します。
-- RAM 予算は Kernel の配分に使われます。SSD 予算はダウンロードデータの受け入れ上限です。実行時の一時ファイルやプロセス全体に容量上限を適用する場合は OS 側で設定します。
+- RAM 予算は Kernel の配分に使われます。SSD 予算はダウンロードデータの受け入れ上限です。`SwapDirectory` は `ModelRoot` と親子関係のない物理ディレクトリを指定します。SDK はカタログごとに作業用サブディレクトリを作成し、終了時に空なら削除します。実行時の一時ファイルやプロセス全体に容量上限を適用する場合は OS 側で設定します。
 
 ## 確認した動作
 

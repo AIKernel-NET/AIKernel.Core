@@ -39,13 +39,31 @@ internal sealed class InferenceSettings
         const long MiB = 1L << 20;
         var download = Path.GetDirectoryName(ModelFile);
         var checkpoint = Path.GetFileName(ModelFile);
-        return new DenseModelConfiguration(
-            Absolute(ModelRoot, configurationDirectory),
-            Absolute(SwapDirectory, configurationDirectory),
-            new ModelTierBudget(SsdBudgetMiB * MiB, HostResidentMiB * MiB, VramBudgetMiB * MiB, NpuBudgetMiB * MiB),
-            [new DenseModelSource(ModelId, string.IsNullOrEmpty(download) ? "." : download, checkpoint,
-                Absolute(RegistrationFile, configurationDirectory), RamWeightCacheMiB * MiB,
-                RuntimeReserveMiB * MiB, VramBudgetMiB * MiB, CpuThreads, ContextTokens, MaxNewTokens)]);
+        return new DenseModelConfiguration
+        {
+            ModelRoot = Absolute(ModelRoot, configurationDirectory),
+            SwapDirectory = Absolute(SwapDirectory, configurationDirectory),
+            Budget = new ModelTierBudget
+            {
+                SsdBytes = SsdBudgetMiB * MiB,
+                RamBytes = HostResidentMiB * MiB,
+                VramBytes = VramBudgetMiB * MiB,
+                NpuBytes = NpuBudgetMiB * MiB
+            },
+            Models = [new DenseModelSource
+            {
+                ModelId = ModelId,
+                DownloadDirectory = string.IsNullOrEmpty(download) ? "." : download,
+                ModelFile = checkpoint,
+                RegistrationFile = Absolute(RegistrationFile, configurationDirectory),
+                WeightCacheBytes = RamWeightCacheMiB * MiB,
+                RuntimeReserveBytes = RuntimeReserveMiB * MiB,
+                VramBytes = VramBudgetMiB * MiB,
+                CpuThreads = CpuThreads,
+                ContextTokens = ContextTokens,
+                MaxOutputTokens = MaxNewTokens
+            }]
+        };
     }
 
     private static string Absolute(string path, string directory) =>

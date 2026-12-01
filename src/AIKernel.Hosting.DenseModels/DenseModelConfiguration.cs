@@ -1,31 +1,67 @@
 namespace AIKernel.Hosting;
 
 /// <summary>Host-wide admission ceilings, expressed in bytes.</summary>
-/// <param name="SsdBytes">Maximum total length of registered download-directory assets.</param>
-/// <param name="RamBytes">Process resident-memory budget passed to Kernel paging.</param>
-/// <param name="VramBytes">Maximum aggregate accelerator allowance declared by the models.</param>
-/// <param name="NpuBytes">NPU memory allowance. The current dense runtime requires zero.</param>
-public sealed record ModelTierBudget(long SsdBytes, long RamBytes, long VramBytes, long NpuBytes);
+public sealed record ModelTierBudget
+{
+    /// <summary>Maximum total length of the registered download-directory assets.</summary>
+    public required long SsdBytes { get; init; }
+
+    /// <summary>Process resident-memory budget passed to Kernel paging.</summary>
+    public required long RamBytes { get; init; }
+
+    /// <summary>Catalog-wide VRAM ceiling. The current CPU paging path requires zero.</summary>
+    public required long VramBytes { get; init; }
+
+    /// <summary>NPU memory allowance. The current dense runtime requires zero.</summary>
+    public required long NpuBytes { get; init; }
+}
 
 /// <summary>One dense model registered by its downloaded directory and pinned profile.</summary>
-/// <param name="ModelId">Identifier in the registration profile.</param>
-/// <param name="DownloadDirectory">Directory relative to the physical model root. A dot selects the root itself.</param>
-/// <param name="ModelFile">Primary checkpoint relative to the download directory.</param>
-/// <param name="RegistrationFile">Absolute path to the operator's trusted profile.</param>
-/// <param name="WeightCacheBytes">RAM reserved for encoded weight pages.</param>
-/// <param name="RuntimeReserveBytes">RAM allowance for workspaces and runtime state.</param>
-/// <param name="VramBytes">Per-model accelerator allowance passed to Kernel.</param>
-/// <param name="CpuThreads">Maximum count of CPU workers per inference.</param>
-/// <param name="ContextTokens">Context length passed to Kernel.</param>
-/// <param name="MaxOutputTokens">Maximum output tokens for the Hosting provider.</param>
-public sealed record DenseModelSource(string ModelId, string DownloadDirectory, string ModelFile,
-    string RegistrationFile, long WeightCacheBytes, long RuntimeReserveBytes, long VramBytes,
-    int CpuThreads, int ContextTokens, int MaxOutputTokens);
+public sealed record DenseModelSource
+{
+    /// <summary>Identifier in the registration profile.</summary>
+    public required string ModelId { get; init; }
+
+    /// <summary>Directory relative to the physical model root. A dot selects the root itself.</summary>
+    public required string DownloadDirectory { get; init; }
+
+    /// <summary>Primary checkpoint relative to the download directory.</summary>
+    public required string ModelFile { get; init; }
+
+    /// <summary>Absolute path to the operator's trusted registration profile.</summary>
+    public required string RegistrationFile { get; init; }
+
+    /// <summary>RAM reserved for encoded weight pages, in bytes.</summary>
+    public required long WeightCacheBytes { get; init; }
+
+    /// <summary>RAM allowance for workspaces and runtime state, in bytes.</summary>
+    public required long RuntimeReserveBytes { get; init; }
+
+    /// <summary>Per-model VRAM allowance within the catalog-wide ceiling. The current path requires zero.</summary>
+    public required long VramBytes { get; init; }
+
+    /// <summary>Maximum count of CPU workers per inference.</summary>
+    public required int CpuThreads { get; init; }
+
+    /// <summary>Context length passed to Kernel.</summary>
+    public required int ContextTokens { get; init; }
+
+    /// <summary>Maximum output tokens for the Hosting provider.</summary>
+    public required int MaxOutputTokens { get; init; }
+}
 
 /// <summary>The SDK input produced by an application binding its own configuration schema.</summary>
-/// <param name="ModelRoot">Absolute physical root chosen by the operator.</param>
-/// <param name="SwapDirectory">Absolute private directory supplied to Kernel paging.</param>
-/// <param name="Budget">Tier ceilings for this catalog.</param>
-/// <param name="Models">Models to verify and mount before exposing inference.</param>
-public sealed record DenseModelConfiguration(string ModelRoot, string SwapDirectory, ModelTierBudget Budget,
-    IReadOnlyList<DenseModelSource> Models);
+public sealed record DenseModelConfiguration
+{
+    /// <summary>Absolute physical root chosen by the operator.</summary>
+    public required string ModelRoot { get; init; }
+
+    /// <summary>Absolute private directory for a catalog-specific paging subdirectory.</summary>
+    public required string SwapDirectory { get; init; }
+
+    /// <summary>Tier ceilings for this catalog.</summary>
+    public required ModelTierBudget Budget { get; init; }
+
+    /// <summary>Models to verify and mount. The current CPU paging path requires exactly one model.</summary>
+    public required IReadOnlyList<DenseModelSource> Models { get; init; }
+}

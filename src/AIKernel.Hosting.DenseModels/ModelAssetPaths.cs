@@ -19,15 +19,23 @@ internal static class ModelAssetPaths
             !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
     }
 
-    internal static void RequirePhysicalDirectory(string path)
+    internal static void RequirePhysicalDirectory(string path, string label = "Model", bool allowMissing = false)
     {
         for (var directory = new DirectoryInfo(path); directory is not null; directory = directory.Parent)
         {
-            var attributes = File.GetAttributes(directory.FullName);
+            FileAttributes attributes;
+            try
+            {
+                attributes = File.GetAttributes(directory.FullName);
+            }
+            catch (Exception error) when (allowMissing && error is (FileNotFoundException or DirectoryNotFoundException))
+            {
+                continue;
+            }
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException($"{label} directory '{directory.FullName}' is a symbolic link or junction. Specify its physical path.");
             if ((attributes & FileAttributes.Directory) == 0)
                 throw new DirectoryNotFoundException($"'{directory.FullName}' is not a directory.");
-            if ((attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException($"Model directory '{directory.FullName}' is a symbolic link or junction. Specify its physical path.");
         }
     }
 

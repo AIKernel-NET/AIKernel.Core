@@ -14,6 +14,11 @@ public static class DenseModelHostingExtensions
     /// <returns>The same Core builder.</returns>
     public static AIKernelCoreBuilder WithConfiguredDenseModels(this AIKernelCoreBuilder builder,
         Func<IConfiguration, DenseModelConfiguration> bind)
+        => WithConfiguredDenseModels(builder, bind, DenseModelCatalog.Open);
+
+    internal static AIKernelCoreBuilder WithConfiguredDenseModels(this AIKernelCoreBuilder builder,
+        Func<IConfiguration, DenseModelConfiguration> bind,
+        Func<DenseModelConfiguration, CancellationToken, DenseModelCatalog> openCatalog)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(bind);
@@ -22,22 +27,20 @@ public static class DenseModelHostingExtensions
 
         var configuration = builder.Configuration ?? throw new InvalidOperationException("AddAIKernelCore requires configuration for dense model binding.");
         var input = DenseModelAdmission.Normalize(bind(configuration));
-        builder.Services.AddSingleton(services => DenseModelCatalog.Open(input,
+        builder.Services.AddSingleton(services => openCatalog(input,
             services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default));
         builder.Services.AddHostedService<ValidateDenseModelsAtStartup>();
 
-        foreach (var model in input.Models)
+        var model = input.Models[0];
+        builder.WithModelProvider(services => new ConfiguredDenseModelProvider(model,
+            () => services.GetRequiredService<DenseModelCatalog>().GetSession(model.ModelId)), new ModelPromptCapability
         {
-            builder.WithModelProvider(services => new ConfiguredDenseModelProvider(model,
-                () => services.GetRequiredService<DenseModelCatalog>().GetSession(model.ModelId)), new ModelPromptCapability
-            {
-                ProviderId = GetProviderId(model.ModelId),
-                ModelId = model.ModelId,
-                SupportedRoles = ["system", "user"],
-                MaxInputTokens = model.ContextTokens - model.MaxOutputTokens,
-                MaxOutputTokens = model.MaxOutputTokens
-            });
-        }
+            ProviderId = GetProviderId(model.ModelId),
+            ModelId = model.ModelId,
+            SupportedRoles = ["system", "user"],
+            MaxInputTokens = model.ContextTokens - model.MaxOutputTokens,
+            MaxOutputTokens = model.MaxOutputTokens
+        });
 
         return builder;
     }

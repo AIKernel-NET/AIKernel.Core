@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace AIKernel.Hosting;
 
+/// <summary>Registers distributed application modules and their hosting lifecycle.</summary>
 public static class DistributedHostingExtensions
 {
     /// <summary>Opt in to the registered distributed host and configure application modules before startup.</summary>

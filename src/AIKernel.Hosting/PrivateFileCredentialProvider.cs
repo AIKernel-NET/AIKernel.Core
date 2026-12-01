@@ -9,12 +9,14 @@ public sealed class PrivateFileCredentialProvider : ISecureCredentialProvider
     private readonly ImmutableDictionary<string, string> paths;
     private readonly string publicRoot;
 
+    /// <summary>Creates a provider using the supplied allowlist and public-directory boundary.</summary>
     public PrivateFileCredentialProvider(IReadOnlyDictionary<string, string> allowedFiles, string publicDirectory)
     {
         paths = allowedFiles.ToImmutableDictionary(pair => pair.Key, pair => Path.GetFullPath(pair.Value), StringComparer.Ordinal);
         publicRoot = Path.GetFullPath(publicDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
     }
 
+    /// <inheritdoc />
     public async ValueTask<string> GetSecretAsync(string key, CancellationToken cancellationToken = default)
     {
         if (!paths.TryGetValue(key, out var path))

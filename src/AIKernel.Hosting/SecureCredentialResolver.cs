@@ -12,11 +12,14 @@ public sealed class SecureCredentialResolver<TOptions> : ISecureCredentialResolv
     where TOptions : class, ISecureOptions
 {
     private readonly ISecureCredentialResolver<TOptions> resolver;
+
+    /// <summary>Creates a resolver for the registered credential provider and configured options.</summary>
     public SecureCredentialResolver(ISecureCredentialProvider credentialProvider, IOptions<TOptions> options,
         IKernelClock? clock = null) : this(new ConfiguredCredentialResolver<TOptions>(credentialProvider, options, clock)) { }
 
     internal SecureCredentialResolver(ISecureCredentialResolver<TOptions> resolver) => this.resolver = resolver;
 
+    /// <inheritdoc />
     public ValueTask<TOptions> ResolveAsync(CancellationToken cancellationToken = default) =>
         resolver.ResolveAsync(cancellationToken);
 }

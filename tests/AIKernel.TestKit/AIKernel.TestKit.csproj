@@ -34,9 +34,9 @@ JA: .NET 10 のテストプロジェクト向けに AIKernel 0.3.0 系の依存�
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0]" />
-    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0]" />
-    <PackageReference Include="AIKernel.Enums" Version="[0.3.0]" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Enums" Version="[0.3.0.1]" />
     <PackageReference Include="YamlDotNet" Version="18.0.0" />
   </ItemGroup>
 

@@ -31,6 +31,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
       - name: Install build tooling
         run: python -m pip install --upgrade build twine
 
@@ -54,6 +59,15 @@ jobs:
 
       - name: Check distributions
         run: python -m twine check dist/*
+
+      - name: Verify the wheel matches the public NuGet binaries
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          version=${REQUESTED_VERSION:-${RELEASE_TAG#py-aikernel-net-}}
+          version=${version#v}
+          python verify_release_wheel.py "dist/aikernel_net-${version}-py3-none-any.whl" "${version}"
 
       - name: Upload distributions
         uses: actions/upload-artifact@v4

@@ -13,8 +13,8 @@
     <PackageTags>aikernel;kernel;provider;placement</PackageTags>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AIKernel.Contracts.ProviderPlacement" Version="[0.3.0]" />
-    <PackageReference Include="AIKernel.Kernel" Version="[0.3.0]" />
+    <PackageReference Include="AIKernel.Contracts.ProviderPlacement" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Kernel" Version="[0.3.0.1]" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <None Include="../../assets/aikernel-logo128x128.png" Pack="true" PackagePath="/" />
     <None Include="../../LICENSE" Pack="true" PackagePath="/" />

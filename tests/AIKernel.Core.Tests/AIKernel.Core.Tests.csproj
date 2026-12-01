@@ -11,9 +11,9 @@ JA: AIKernel.Core ランタイムコンポーネントのユニットテスト�
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0]" />
-    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0]" />
-    <PackageReference Include="AIKernel.Enums" Version="[0.3.0]" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Enums" Version="[0.3.0.1]" />
     <PackageReference Include="coverlet.collector" Version="10.0.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -42,11 +42,11 @@ JA: AIKernel.Core ランタイムコンポーネントのユニットテスト�
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Common" Version="[0.3.0]" />
-    <PackageReference Include="AIKernel.Core" Version="[0.3.0]" />
+    <PackageReference Include="AIKernel.Common" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Core" Version="[0.3.0.1]" />
     <ProjectReference Include="..\..\src\AIKernel.Hosting\AIKernel.Hosting.csproj" />
     <ProjectReference Include="..\..\src\AIKernel.Kernel\AIKernel.Kernel.csproj"
-                      AdditionalProperties="UseReleasedCore=true;UseAIKernelContractSource=false;AIKernelContractPackageVersion=[0.3.0]" />
+                      AdditionalProperties="UseReleasedCore=true;UseAIKernelContractSource=false;AIKernelContractPackageVersion=[0.3.0.1]" />
   </ItemGroup>
 
 </Project>

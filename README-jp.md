@@ -1,6 +1,8 @@
 # AIKernel.NET Core
 
-CUDA Driver NuGet（0.1.4準備）：[ビルド・配布・検証](docs/development/cuda-driver-nuget.md)。
+現行版は [Core 0.3.0.1](https://www.nuget.org/packages/AIKernel.Core/0.3.0.1)、[Kernel 0.3.0.1](https://www.nuget.org/packages/AIKernel.Kernel/0.3.0.1)、[Hosting 0.3.1.1](https://www.nuget.org/packages/AIKernel.Hosting/0.3.1.1)、[DenseModels 0.3.1](https://www.nuget.org/packages/AIKernel.Hosting.DenseModels/0.3.1) です。Python は [aikernel-net 0.3.0.1](https://pypi.org/project/aikernel-net/0.3.0.1/) を参照してください。
+
+CUDA Driver NuGet：[ビルド・配布・検証](docs/development/cuda-driver-nuget.md)。
 
 ![AIKernel.NET Logo](assets/aikernel-logo.png)
 
@@ -239,10 +241,10 @@ memory mapping、Kernel 内部構造、Capability 内部実装を再実装しま
 ### 1. パッケージのインストール
 
 ```bash
-dotnet add package AIKernel.Core --version 0.3.0
-dotnet add package AIKernel.Hosting --version 0.3.1
-dotnet add package AIKernel.Kernel --version 0.3.0
-dotnet add package AIKernel.Providers.MicrosoftAI --version 0.3.0
+dotnet add package AIKernel.Core --version 0.3.0.1
+dotnet add package AIKernel.Hosting --version 0.3.1.1
+dotnet add package AIKernel.Kernel --version 0.3.0.1
+dotnet add package AIKernel.Providers.MicrosoftAI --version 0.3.0.1
 ```
 
 `AIKernel.Providers.MicrosoftAI` は Provider repository の更新まで 0.1.3
@@ -252,14 +254,14 @@ Kernel、Common、TestKit、AIKernel.NET contract packages を中心とした更
 関数型プリミティブや Contract Test helper を直接利用する場合:
 
 ```bash
-dotnet add package AIKernel.Common --version 0.3.0
-dotnet add package AIKernel.TestKit --version 0.3.0
+dotnet add package AIKernel.Common --version 0.3.0.1
+dotnet add package AIKernel.TestKit --version 0.3.0.1
 ```
 
-Windows x64 と Linux x64 では、`AIKernel.Kernel` 0.1.4 同梱の CUDA Driver を使います。実行時に必要なネイティブ依存は NVIDIA ドライバのみです。
+Windows x64 と Linux x64 では、`AIKernel.Kernel` 0.3.0.1 同梱の CUDA Driver を使います。実行時に必要なネイティブ依存は NVIDIA ドライバのみです。
 
 ```bash
-dotnet add package AIKernel.Kernel --version 0.3.0
+dotnet add package AIKernel.Kernel --version 0.3.0.1
 ```
 
 `AIKernel.Cuda13.0` は 0.1.3 までの旧 LibTorch 参照実装で、保守は終了しました。

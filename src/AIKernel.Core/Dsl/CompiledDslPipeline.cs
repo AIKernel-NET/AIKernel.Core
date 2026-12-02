@@ -6,7 +6,7 @@ using AIKernel.Core.Time;
 using AIKernel.Dtos.Execution;
 using AIKernel.Enums;
 
-internal sealed class CompiledDslPipeline :
+internal sealed partial class CompiledDslPipeline :
     IKernelPipeline,
     AIKernel.Abstractions.Dsl.IKernelPipeline
 {
@@ -27,6 +27,21 @@ internal sealed class CompiledDslPipeline :
         _capabilityRegistry = capabilityRegistry ?? throw new ArgumentNullException(nameof(capabilityRegistry));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
+
+    // Implicit invocations must use the same clock as LoopUntil. Explicit
+    // execution contexts retain their supplied origin, including during replay.
+    internal DateTimeOffset GetExecutionStartedAtUtc()
+        => UsesClock(_root) ? _clock.Now : DateTimeOffset.UnixEpoch;
+
+    private static bool UsesClock(PipelineNode node)
+        => node switch
+        {
+            PipelineRootNode pipeline => pipeline.Steps.Any(UsesClock),
+            LoopNode loop => loop.MaxIterations > 0 && loop.BodyNodes.Any(UsesClock),
+            LoopUntilNode loop => loop.MaxIterations > 0,
+            _ => false
+        };
+
     /// <summary>
     /// EN: Gets Execute.
     /// [EN] Documents this public package API member. [JA] Execute を取得します。
@@ -57,18 +72,18 @@ internal sealed class CompiledDslPipeline :
                         DslPipelineState.Initial("dsl.pipeline"),
                         context.Input);
 
-                    return ExecuteNode(_root, initial, context);
+                    return ExecuteNode(_root, initial, context with { RemainingSteps = DslPipelineExecutionContext.MaximumSteps });
                 });
     }
 
-    Task<AIKernel.Dtos.Dsl.DslPipelineExecutionResult>
+    async Task<AIKernel.Dtos.Dsl.DslPipelineExecutionResult>
         AIKernel.Abstractions.Dsl.IKernelPipeline.ExecuteAsync(
             AIKernel.Dtos.Dsl.DslPipelineExecutionContext context,
             CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var result = Execute(DslContractMapper.ToCore(context));
+        var result = await ExecuteAsync(DslContractMapper.ToCore(context), cancellationToken).ConfigureAwait(false);
         var projection = result.Match(
             (state, error) => (
                 Status: ExecutionStatus.Failed,
@@ -84,7 +99,7 @@ internal sealed class CompiledDslPipeline :
                 Error: (ExecutionError?)null,
                 Metadata: ImmutableDictionary<string, string>.Empty));
 
-        return Task.FromResult(new AIKernel.Dtos.Dsl.DslPipelineExecutionResult
+        return new AIKernel.Dtos.Dsl.DslPipelineExecutionResult
         {
             Status = projection.Status,
             State = DslContractMapper.ToContract(projection.State),
@@ -93,7 +108,7 @@ internal sealed class CompiledDslPipeline :
             ReplayLogCount = result.ReplayLog.Count,
             ReplayLogHash = result.ReplayLogHash,
             Metadata = projection.Metadata
-        });
+        };
     }
 
     private static ResultStep<DslPipelineState, DslPipelineValue> InvalidExecutionContext(
@@ -117,8 +132,9 @@ internal sealed class CompiledDslPipeline :
     private ResultStep<DslPipelineState, DslPipelineValue> ExecuteNode(
         PipelineNode node,
         ResultStep<DslPipelineState, DslPipelineValue> current,
-        DslPipelineExecutionContext context)
+        DslPipelineExecutionContext context, bool countStep = true)
     {
+        if (countStep && !context.SpendStep()) return InvalidExecutionContext("Pipeline execution budget exhausted.");
         return current.Match(
             (_, _) => current,
             (_, _) => node switch
@@ -243,6 +259,7 @@ internal sealed class CompiledDslPipeline :
         var result = current;
         for (var iteration = 0; iteration < node.MaxIterations; iteration++)
         {
+            if (!context.SpendStep()) return InvalidExecutionContext("Pipeline execution budget exhausted.");
             result = ExecuteNodes(node.BodyNodes, result, context);
             result = DslResultStepAppender.AppendLoopTransition(
                 result,
@@ -284,6 +301,7 @@ internal sealed class CompiledDslPipeline :
         var result = current;
         for (var iteration = 0; iteration < node.MaxIterations; iteration++)
         {
+            if (!context.SpendStep()) return InvalidExecutionContext("Pipeline execution budget exhausted.");
             var nowOrFailure = Try.Run(() => _clock.Now)
                 .Match(
                     error => (Error: error, Now: (DateTimeOffset?)null),

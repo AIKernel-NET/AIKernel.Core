@@ -119,6 +119,23 @@ public sealed class CtgRejectReasonClassifier
             : ToUpperSnakeCase(kind.ToString());
     }
 
+    internal RejectReasonInfo ClassifyIncompleteStep(
+        StepGovernanceTrace? step,
+        int stepIndex,
+        IReadOnlyList<CanonReference>? canonReferences)
+    {
+        return Create(
+            reasonId: "ctg.trajectory.fail_closed",
+            kind: RejectReasonKind.FailClosed,
+            message: "Trajectory gate received a step without a successful Allow decision.",
+            canonReferences: canonReferences,
+            metadata: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [CtgGovernanceMetadataKeys.FirstFailingStepIndex] = stepIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                [CtgGovernanceMetadataKeys.FirstFailingStepId] = step?.StepId ?? string.Empty
+            });
+    }
+
     internal static int ApproveCount(GateInput input)
     {
         var count = 0;
@@ -143,10 +160,13 @@ public sealed class CtgRejectReasonClassifier
 
     internal static bool HasUnknownVote(GateInput input)
     {
-        return input.Logos == CouncilVoteValue.Unknown ||
-               input.Ethos == CouncilVoteValue.Unknown ||
-               input.Pathos == CouncilVoteValue.Unknown;
+        return !IsKnownVote(input.Logos) ||
+               !IsKnownVote(input.Ethos) ||
+               !IsKnownVote(input.Pathos);
     }
+
+    private static bool IsKnownVote(CouncilVoteValue vote)
+        => vote is CouncilVoteValue.Approve or CouncilVoteValue.Abstain or CouncilVoteValue.Reject;
 
     private RejectReasonInfo Create(
         string reasonId,

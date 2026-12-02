@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageVersion>0.3.1</PackageVersion>
+    <Version>$(PackageVersion)</Version>
+    <InformationalVersion>$(PackageVersion)</InformationalVersion>
+    <AssemblyVersion>0.3.1.0</AssemblyVersion>
+    <FileVersion>0.3.1.0</FileVersion>
+    <PackageValidationBaselineVersion />
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>aikernel-logo128x128.png</PackageIcon>
+    <Title>AIKernel.Hosting.DenseModels</Title>
+    <Description>Configuration binding, startup admission and Hosting registration for AIKernel dense models.</Description>
+    <PackageReleaseNotes>Initial release. Connects a host's model configuration to the published Hosting and Kernel APIs.</PackageReleaseNotes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AIKernel.Hosting" Version="[0.3.1.1]" />
+    <PackageReference Include="AIKernel.Kernel" Version="[0.3.0.1]" />
+    <InternalsVisibleTo Include="AIKernel.Hosting.DenseModels.Tests" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../assets/aikernel-logo128x128.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,12 @@
 
 [日本語](RELEASE_NOTES-ja.md)
 
+## 0.3.0.1
+
+- Bundles the published AIKernel.Kernel 0.3.0.1 and its exact managed NuGet dependencies.
+- Aligns NuGet-cache assembly discovery with the bundled versions.
+- Keeps the default wheel CPU-only.
+
 ## 0.1.2 — Canonical package surface alignment
 
 - Aligns the Python distribution with the v0.1.2 canonical package family.

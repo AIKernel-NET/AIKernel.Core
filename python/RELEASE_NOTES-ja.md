@@ -2,6 +2,12 @@
 
 [English](RELEASE_NOTES.md)
 
+## 0.3.0.1
+
+- 公開済みAIKernel.Kernel 0.3.0.1と、その固定のマネージド依存を同梱します。
+- NuGetキャッシュからのDLL探索にも同じ版を使用します。
+- 既定のwheelはCPU向けです。
+
 ## 0.1.2 — Canonical package surface alignment
 
 - Python distribution を v0.1.2 canonical package family に揃えました。

@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-_CORE_PACKAGE_VERSION = "0.1.3"
-_CONTRACT_PACKAGE_VERSION = "0.1.3"
+_CORE_PACKAGE_VERSION = "0.3.0.1"
+_CONTRACT_PACKAGE_VERSION = "0.3.0.1"
 _MANAGED_ASSEMBLIES = (
     "AIKernel.Abstractions.dll",
     "AIKernel.Common.dll",

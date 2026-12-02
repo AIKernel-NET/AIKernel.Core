@@ -1,6 +1,7 @@
 namespace AIKernel.Core.Tests.Kernel;
 
 using System.Collections.Immutable;
+using Microsoft.Extensions.DependencyInjection;
 using AIKernel.Abstractions.Context;
 using AIKernel.Abstractions.Execution;
 using AIKernel.Abstractions.Kernel;
@@ -23,6 +24,14 @@ using AIKernel.Vfs;
 
 public sealed class KernelConcreteContractTests : KernelContractTests
 {
+    [Fact]
+    public void HostResolvesTheSameMemoryMapperThroughBothContracts()
+    {
+        using var host = new ServiceCollection().AddAIKernelKernel().BuildServiceProvider();
+        var core = host.GetRequiredService<AIKernel.Core.Memory.IMemoryMapper>();
+        Assert.Same(core, host.GetRequiredService<AIKernel.Abstractions.Memory.IMemoryMapper>());
+    }
+
     protected override AIKernel.Kernel.Kernel CreateKernel()
     {
         var requestHasher = new AIKernel.Kernel.KernelRequestHasher();
@@ -33,7 +42,7 @@ public sealed class KernelConcreteContractTests : KernelContractTests
             new FakeModelProviderSelector(),
             new FakeKernelExecutor(),
             requestHasher,
-            new AIKernel.Kernel.KernelTransactionIdFactory(requestHasher));
+            new AIKernel.Kernel.KernelTransactionIdFactory(requestHasher), guard: new TestPolicy(), pdp: new TestPolicy());
     }
 
     protected override KernelRequest CreateValidRequest()
@@ -320,7 +329,7 @@ public sealed class KernelConcreteContractTests : KernelContractTests
     }
 
     private static AIKernel.Kernel.Kernel CreateKernel(
-        AIKernel.Abstractions.Execution.IKernelExecutor kernelExecutor)
+        AIKernel.Abstractions.Execution.IKernelExecutor kernelExecutor, TestPolicy? policy = null)
     {
         var requestHasher = new AIKernel.Kernel.KernelRequestHasher();
 
@@ -330,24 +339,61 @@ public sealed class KernelConcreteContractTests : KernelContractTests
             new FakeModelProviderSelector(),
             kernelExecutor,
             requestHasher,
-            new AIKernel.Kernel.KernelTransactionIdFactory(requestHasher));
+            new AIKernel.Kernel.KernelTransactionIdFactory(requestHasher), guard: policy ?? new TestPolicy(), pdp: policy ?? new TestPolicy());
+    }
+
+    [Theory]
+    [InlineData("vfs.open", false, false, ExecutionStatus.Rejected)]
+    [InlineData("model.execute", false, false, ExecutionStatus.Rejected)]
+    [InlineData("model.execute", true, false, ExecutionStatus.Rejected)]
+    [InlineData("vfs.open", false, true, ExecutionStatus.Failed)]
+    public async Task AuthorizationStopsBeforeSideEffects(string boundary, bool guardDenies, bool policyFails, ExecutionStatus expected)
+    {
+        var policy = new TestPolicy(boundary, guardDenies, policyFails);
+        var result = await CreateKernel(new FakeKernelExecutor(), policy).ExecuteAsync(CreateValidRequest(), TestContext.Current.CancellationToken);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(boundary, policy.Actions.Last());
+        Assert.Null(result.OutputText);
+        if (boundary == "vfs.open") Assert.Empty(result.ContextSnapshotId);
+    }
+
+    private sealed class TestPolicy(string? boundary = null, bool guardDenies = false, bool policyFails = false) : AIKernel.Abstractions.Security.IPdp, AIKernel.Abstractions.Security.IGuard
+    {
+        public List<string> Actions { get; } = [];
+        public Task<AIKernel.Dtos.Security.AccessDecision> EvaluateAsync(AIKernel.Dtos.Security.AccessRequest request)
+            {
+            Actions.Add(request.Action);
+            if (request.Action == boundary && policyFails) throw new InvalidOperationException("Policy unavailable");
+            return Task.FromResult(new AIKernel.Dtos.Security.AccessDecision { Allowed = request.Action != boundary || guardDenies, Reason = "Test fixture" });
+        }
+        public Task<GuardAction> EnforceAsync(AIKernel.Abstractions.Security.IPrincipal principal, string action, string resource)
+            => Task.FromResult(action == boundary && guardDenies ? GuardAction.Block : GuardAction.Continue);
+        public Task<bool> CanExecuteAsync(AIKernel.Abstractions.Security.IPrincipal principal, string action, string resource) => throw new NotSupportedException();
+        public Task<bool> CanAccessContextAsync(AIKernel.Abstractions.Security.IPrincipal principal, UnifiedContextDto contract) => throw new NotSupportedException();
+        public Task<bool> CanReadAsync(AIKernel.Abstractions.Security.IPrincipal principal, string resource) => throw new NotSupportedException();
+        public Task<bool> CanWriteAsync(AIKernel.Abstractions.Security.IPrincipal principal, string resource) => throw new NotSupportedException();
+        public Task<GuardAction> OnFailureModeDetectedAsync(FailureMode mode, string context) => throw new NotSupportedException();
+        public void AddPolicy(AIKernel.Abstractions.Security.IPolicy policy) => throw new NotSupportedException();
+        public bool RemovePolicy(string policyId) => throw new NotSupportedException();
+        public IReadOnlyList<AIKernel.Abstractions.Security.IPolicy> GetPolicies() => [];
+        public Task<AIKernel.Dtos.Security.PolicyEvaluationResult> EvaluatePoliciesAsync(UnifiedContextDto contract) => throw new NotSupportedException();
     }
 
     private sealed class FakeVfsSessionFactory : IKernelVfsSessionFactory
     {
-        public Task<IVfsSession> OpenSessionAsync(
+        public Task<IVfsSessionHandle> OpenSessionAsync(
             KernelRequest request,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult<IVfsSession>(new FakeVfsSession());
+            return Task.FromResult<IVfsSessionHandle>(new FakeVfsSession());
         }
     }
 
     private sealed class FakeContextAssembler : IContextAssembler
     {
         public Task<IContextSnapshot> AssembleAsync(
-            IVfsSession session,
+            IVfsSessionHandle session,
             ContextAssemblyRequest request,
             CancellationToken cancellationToken = default)
         {
@@ -734,49 +780,9 @@ public sealed class KernelConcreteContractTests : KernelContractTests
         };
     }
 
-    private sealed class FakeVfsSession : IVfsSession
+    private sealed class FakeVfsSession : IVfsSessionHandle
     {
         public string SessionId => "vfs-session:contract";
-
-        public Task<IReadableVfsFile> ReadReadableFileAsync(string path)
-        {
-            throw new FileNotFoundException(path);
-        }
-
-        public Task<IVfsFile> ReadFileAsync(string path)
-        {
-            throw new FileNotFoundException(path);
-        }
-
-        public Task<bool> ExistsAsync(string path)
-        {
-            return Task.FromResult(false);
-        }
-
-        public Task WriteFileAsync(string path, byte[] content)
-        {
-            throw new UnauthorizedAccessException("Fake VFS session is read-only.");
-        }
-
-        public Task DeleteAsync(string path)
-        {
-            throw new UnauthorizedAccessException("Fake VFS session is read-only.");
-        }
-
-        public Task<IVfsDirectory> GetDirectoryAsync(string path)
-        {
-            throw new DirectoryNotFoundException(path);
-        }
-
-        public Task<INavigableVfsDirectory> GetNavigableDirectoryAsync(string path)
-        {
-            throw new DirectoryNotFoundException(path);
-        }
-
-        public Task<IVfsQueryResult> QueryAsync(IVfsQuery query)
-        {
-            throw new NotSupportedException("Fake VFS session does not support queries.");
-        }
 
         public ValueTask DisposeAsync()
         {

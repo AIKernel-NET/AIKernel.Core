@@ -11,9 +11,9 @@ JA: AIKernel.Core ランタイムコンポーネントのユニットテスト�
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="AIKernel.Dtos" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="AIKernel.Enums" Version="$(AIKernelContractPackageVersion)" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Enums" Version="[0.3.0.1]" />
     <PackageReference Include="coverlet.collector" Version="10.0.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -36,10 +36,17 @@ JA: AIKernel.Core ランタイムコンポーネントのユニットテスト�
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AIKernel.Common\AIKernel.Common.csproj" />
-    <ProjectReference Include="..\..\src\AIKernel.Core\AIKernel.Core.csproj" />
+    <EmbeddedResource Include="Inference\Fixtures\BonsaiCtgCanonicalRules.json" LogicalName="BonsaiCtgCanonicalRules.json" />
+    <EmbeddedResource Include="Inference\Fixtures\BonsaiCtgPromptContracts.json" LogicalName="BonsaiCtgPromptContracts.json" />
+    <EmbeddedResource Include="Inference\Fixtures\BonsaiCtgSeparatedPromptContracts.json" LogicalName="BonsaiCtgSeparatedPromptContracts.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AIKernel.Common" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Core" Version="[0.3.0.1]" />
     <ProjectReference Include="..\..\src\AIKernel.Hosting\AIKernel.Hosting.csproj" />
-    <ProjectReference Include="..\..\src\AIKernel.Kernel\AIKernel.Kernel.csproj" />
+    <ProjectReference Include="..\..\src\AIKernel.Kernel\AIKernel.Kernel.csproj"
+                      AdditionalProperties="UseReleasedCore=true;UseAIKernelContractSource=false;AIKernelContractPackageVersion=[0.3.0.1]" />
   </ItemGroup>
 
 </Project>

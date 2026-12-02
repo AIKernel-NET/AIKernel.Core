@@ -2,6 +2,7 @@ namespace AIKernel.Core.Tests.Vfs;
 
 using AIKernel.Core.Time;
 using AIKernel.Core.Vfs.Memory;
+using AIKernel.Core.Vfs.Local;
 using AIKernel.Dtos.Vfs;
 using AIKernel.Vfs;
 using Xunit;
@@ -13,7 +14,7 @@ public sealed class VfsQueryValidationTests
     {
         await using var session = await OpenSessionAsync();
 
-        var result = await session.QueryAsync(new VfsEntryQuery(
+        var result = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(new VfsEntryQuery(
             "entries",
             Filters: null,
             Limit: null,
@@ -30,7 +31,7 @@ public sealed class VfsQueryValidationTests
     {
         await using var session = await OpenSessionAsync();
 
-        var result = await session.QueryAsync(new VfsEntryQuery(
+        var result = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(new VfsEntryQuery(
             "entries",
             Filters: null,
             Limit: -1,
@@ -47,7 +48,7 @@ public sealed class VfsQueryValidationTests
     {
         await using var session = await OpenSessionAsync();
 
-        var result = await session.QueryAsync(new VfsEntryQuery(
+        var result = await Assert.IsAssignableFrom<IQueryableVfsSession>(session).QueryAsync(new VfsEntryQuery(
             "entries",
             Filters: new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -62,15 +63,40 @@ public sealed class VfsQueryValidationTests
         Assert.Contains("Path traversal", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<IVfsSession> OpenSessionAsync()
+    [Theory]
+    [InlineData("/")]
+    [InlineData(".")]
+    public async Task WritableSessionProtectsItsOwnRoot(string rootAlias)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var provider = new LocalFileProvider(new LocalFileProviderOptions
+            {
+                RootPath = root.FullName,
+                AllowWrite = true,
+                CredentialValidator = _ => true
+            });
+            await using var session = await provider.OpenSessionAsync(new TestVfsCredentials());
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Assert.IsAssignableFrom<IDeletableVfsSession>(session).DeleteAsync(rootAlias));
+            Assert.True(Directory.Exists(root.FullName));
+        }
+        finally
+        {
+            if (Directory.Exists(root.FullName)) root.Delete();
+        }
+    }
+
+    private static async Task<IVfsSessionHandle> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions
             {
+                CredentialValidator = _ => true,
                 Clock = KernelClock.Replay(DateTimeOffset.UnixEpoch)
             });
         var session = await provider.OpenSessionAsync(new TestVfsCredentials());
-        await session.WriteFileAsync("rom/a.md", "hello"u8.ToArray());
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync("rom/a.md", "hello"u8.ToArray());
         return session;
     }
 

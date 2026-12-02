@@ -30,7 +30,7 @@ public sealed class DslRomTests
         Assert.Equal("dsl://agent/plan1", metadata.Value.CapabilityName);
         Assert.Equal(DslRomHasher.ComputeHash(PlanDsl), metadata.Value.RomHash);
         Assert.True(registry.Contains("dsl://agent/plan1"));
-        Assert.True(await session.ExistsAsync("rom/dsl/agent/plan1.json"));
+        Assert.True(await Assert.IsAssignableFrom<IReadableVfsSession>(session).ExistsAsync("rom/dsl/agent/plan1.json"));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class DslRomTests
             DateTimeOffset.UnixEpoch);
         Assert.True(saved.IsSuccess, saved.Error?.Message);
 
-        await session.WriteFileAsync(
+        await Assert.IsAssignableFrom<IWritableVfsSession>(session).WriteFileAsync(
             saved.Value!.Path,
             System.Text.Encoding.UTF8.GetBytes(MutatedPlanDsl));
 
@@ -636,11 +636,12 @@ public sealed class DslRomTests
         Assert.Contains("rom/dsl", result.Error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<IVfsSession> OpenSessionAsync()
+    private static async Task<IVfsSessionHandle> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions
             {
+                CredentialValidator = _ => true,
                 Clock = KernelClock.Replay(DateTimeOffset.UnixEpoch)
             });
 

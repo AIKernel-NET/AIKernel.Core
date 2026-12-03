@@ -17,7 +17,7 @@
     <ProjectReference Include="../AIKernel.Kernel/AIKernel.Kernel.csproj" />
     <InternalsVisibleTo Include="AIKernel.Hosting.DenseModels.Tests" />
     <None Update="README.md" Pack="true" PackagePath="/" />
-    <None Include="../../tools/local-llm/register_snapshot.py;../../tools/local-llm/snapshot_matrices.py"
+    <None Include="../../tools/local-llm/register_snapshot.py;../../tools/local-llm/snapshot_matrices.py;../../tools/local-llm/snapshot_rules.py;../../tools/local-llm/snapshot_layouts.json"
           Pack="true" PackagePath="tools/local-llm/" />
     <None Include="../../assets/aikernel-logo128x128.png" Pack="true" PackagePath="/" />
   </ItemGroup>

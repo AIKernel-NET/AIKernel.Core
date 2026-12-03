@@ -12,7 +12,9 @@ public static class SafeTensorProfile
     private sealed record Location(string Shard, long ByteOffset, long ByteLength);
     private sealed record Receipt(string Format, string ModelId, string Revision, string Architecture,
         string ConverterRevision, string OutputType, Dictionary<string, string> Assets, string CheckpointSha256,
-        Dictionary<string, Matrix> Matrices, Dictionary<string, Location> WeightLocations);
+        Dictionary<string, Matrix> Matrices, Dictionary<string, Location> WeightLocations,
+        string? SourceDirectory = null, string? RuleVersion = null, JsonElement? Allocation = null,
+        string? IntendedUse = null, string? ValidationConditions = null);
 
     /// <summary>Verifies the imported bytes before dispatching to a built-in or host-supplied architecture.</summary>
     public static IModelSession Open(string profilePath, string modelId, string revision, GgufMemoryOptions memory,
@@ -26,21 +28,7 @@ public static class SafeTensorProfile
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(context);
         cancellationToken.ThrowIfCancellationRequested();
         string path = Path.GetFullPath(profilePath);
-        using var profile = File.OpenRead(path);
-        if (profile.Length > 16 << 20) throw new InvalidDataException("Import profile exceeds 16 MiB. Check the tensor inventory and recreate the profile.");
-        Receipt? receipt;
-        try
-        {
-            receipt = JsonSerializer.Deserialize<Receipt>(profile, new JsonSerializerOptions {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, RespectNullableAnnotations = true,
-                RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false,
-                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-            });
-        }
-        catch (JsonException error)
-        {
-            throw new InvalidDataException("Invalid import profile JSON. Recreate profile.json with the registration tool.", error);
-        }
+        Receipt? receipt = ReadReceipt(path);
         if (receipt is null || receipt.Format != "aikernel-paged-snapshot-v1" || receipt.ModelId != modelId ||
             receipt.Revision != revision || receipt.OutputType != "q8_0" ||
             receipt.ConverterRevision != "f727eab9afb29fbf6a8a0f1aed30c369a1949bbc" ||
@@ -58,6 +46,14 @@ public static class SafeTensorProfile
             loc.ByteLength < 0 || loc.ByteOffset > long.MaxValue - loc.ByteLength || !receipt.Assets.ContainsKey(loc.Shard) ||
             !loc.Shard.EndsWith(".safetensors", StringComparison.Ordinal) || !FitsStorage(matrix, loc.ByteLength)))
             throw new InvalidDataException("Weight locations differ from the registered matrix slots. Restore all shards and import again.");
+        if (receipt.RuleVersion is not null)
+        {
+            ValidateAllocation(receipt, memory, context);
+            VerifySource(receipt, cancellationToken);
+        }
+        else if (receipt.SourceDirectory is not null || receipt.Allocation is not null)
+            throw new InvalidDataException("Incomplete automatic import provenance. Recreate the profile.");
+
         IModelRegistration<IModelSession>? graph = architectures?.GetValueOrDefault(receipt.Architecture) ?? (receipt.Architecture switch {
             "gpt_oss" => ModelRegistration.GptOss20B,
             "gemma4" => ModelRegistration.Gemma4E2B,
@@ -94,6 +90,130 @@ public static class SafeTensorProfile
             return session;
         }
         finally { verified?.Dispose(); }
+    }
+
+    /// <summary>Opens a directory-generated profile with its calculated CPU paging budgets.</summary>
+    /// <param name="profilePath">Path to profile.json created from the downloaded snapshot.</param>
+    /// <param name="swapDirectory">A writable paging directory selected by the operator.</param>
+    /// <param name="threads">CPU worker count.</param>
+    /// <param name="cancellationToken">Cancellation for profile validation and file verification.</param>
+    public static IModelSession OpenAutomatic(string profilePath, string swapDirectory, int threads = 4,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string path = Path.GetFullPath(profilePath);
+        Receipt receipt = ReadReceipt(path) ?? throw new InvalidDataException("The profile is empty.");
+        if (receipt.RuleVersion is null || receipt.Allocation is not { ValueKind: JsonValueKind.Object } allocation)
+            throw new InvalidDataException("This profile has no automatic allocation. Regenerate it from the original download.");
+
+        return Open(path, receipt.ModelId, receipt.Revision, new GgufMemoryOptions
+        {
+            MaximumResidentBytes = GetAllocationNumber(allocation, "ramBytes"),
+            WeightCacheBytes = GetAllocationNumber(allocation, "weightCacheBytes"),
+            RuntimeReserveBytes = GetAllocationNumber(allocation, "runtimeReserveBytes"),
+            SwapDirectory = Path.GetFullPath(swapDirectory)
+        }, threads, checked((int)GetAllocationNumber(allocation, "contextTokens")), cancellationToken: cancellationToken);
+    }
+
+    private static Receipt? ReadReceipt(string path)
+    {
+        using var profile = File.OpenRead(path);
+        if (profile.Length > 16 << 20) throw new InvalidDataException("Import profile exceeds 16 MiB. Check the tensor inventory and recreate the profile.");
+        try
+        {
+            return JsonSerializer.Deserialize<Receipt>(profile, new JsonSerializerOptions {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, RespectNullableAnnotations = true,
+                RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false,
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+            });
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Invalid import profile JSON. Recreate profile.json with the registration tool.", error);
+        }
+    }
+
+    private static void ValidateAllocation(Receipt receipt, GgufMemoryOptions memory, int context)
+    {
+        if (receipt.RuleVersion != "dense-safetensors-2026-12-04.1" || receipt.Allocation is not { } allocation ||
+            allocation.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Unknown automatic import rule or missing allocation. Recreate the profile.");
+        long storedContext = GetAllocationNumber(allocation, "contextTokens");
+        long requiredCache = GetAllocationNumber(allocation, "weightCacheBytes");
+        long requiredReserve = GetAllocationNumber(allocation, "runtimeReserveBytes");
+        long available = DenseHostMemory.AvailableBytes();
+        if (storedContext != context)
+            throw new InvalidDataException($"The profile estimates {storedContext} context tokens, but the host requests {context}. Recreate it with the requested context.");
+        if (memory.WeightCacheBytes < requiredCache || memory.RuntimeReserveBytes < requiredReserve ||
+            memory.MaximumResidentBytes > available)
+            throw new InvalidDataException($"Automatic admission needs {requiredCache} cache and {requiredReserve} runtime bytes. " +
+                $"Requested {memory.WeightCacheBytes} cache, {memory.RuntimeReserveBytes} runtime, and {memory.MaximumResidentBytes} RAM bytes; " +
+                $"{available} RAM bytes are available. Check the configured quotas before retrying.");
+    }
+
+    private static long GetAllocationNumber(JsonElement allocation, string key)
+    {
+        if (!allocation.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.Number ||
+            !value.TryGetInt64(out long number) || number <= 0)
+            throw new InvalidDataException($"Missing or invalid allocation field '{key}'. Recreate the profile.");
+        return number;
+    }
+
+    private static void VerifySource(Receipt receipt, CancellationToken cancellationToken)
+    {
+        if (receipt.SourceDirectory is not { } source || !Path.IsPathFullyQualified(source))
+            throw new InvalidDataException("The source directory is missing from the profile. Regenerate it from the original download.");
+        source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        ModelAssetPaths.RequirePhysicalDirectory(source);
+        byte[] buffer = new byte[1 << 20];
+        foreach (var (name, expected) in receipt.Assets)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (name != Path.GetFileName(name) || name is "" or "." or ".." || name.Contains('\\') || name.Contains('/'))
+                throw new InvalidDataException("Invalid source file name in profile. Regenerate it from the original download.");
+            var file = new FileInfo(Path.Combine(source, name));
+            string physical = SourceBacking(file, source);
+            try
+            {
+                using var stream = File.OpenRead(physical);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                int read;
+                while ((read = stream.Read(buffer)) != 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    hash.AppendData(buffer, 0, read);
+                }
+
+                if (CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(expected)))
+                    continue;
+            }
+            catch (IOException error)
+            {
+                throw new InvalidDataException($"Source drift for '{name}'. Restore the original download or regenerate and compare profiles.", error);
+            }
+            throw new InvalidDataException($"Source drift for '{name}'. Restore the original download or regenerate and compare profiles.");
+        }
+    }
+
+    private static string SourceBacking(FileInfo file, string source)
+    {
+        if (file.LinkTarget is null) return file.FullName;
+        var snapshot = new DirectoryInfo(source);
+        var cache = snapshot.Parent?.Parent;
+        if (cache is not null && snapshot.Parent!.Name == "snapshots" &&
+            snapshot.Name.Length == 40 && snapshot.Name.All(char.IsAsciiHexDigitLower) &&
+            cache.Name.StartsWith("models--", StringComparison.Ordinal) &&
+            file.ResolveLinkTarget(true) is FileInfo blob &&
+            IsCacheBlob(blob, cache))
+            return blob.FullName;
+        throw new InvalidDataException($"Invalid cache link for '{file.Name}'. Restore the original snapshot or regenerate and compare profiles.");
+    }
+
+    private static bool IsCacheBlob(FileInfo blob, DirectoryInfo cache)
+    {
+        var directory = new DirectoryInfo(Path.Combine(cache.FullName, "blobs"));
+        return directory.LinkTarget is null && blob.DirectoryName == directory.FullName &&
+            blob.Name.Length is 40 or 64 && blob.Name.All(char.IsAsciiHexDigitLower);
     }
 
     internal static DenseModelSession? DenseSession(IModelSession session) =>

@@ -71,6 +71,49 @@ public sealed class SafeTensorProfileTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void AutomaticProfilesRejectSourceDriftAndUnderallocatedCache()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            byte[] bytes = [1, 2, 3, 4];
+            string digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            string path = Path.Combine(root, "profile.json");
+            var assets = new[] { "config.json", "tokenizer.json", "data.safetensors" };
+            foreach (var name in assets.Append("weights.gguf"))
+                File.WriteAllBytes(Path.Combine(root, name), bytes);
+            var profile = new
+            {
+                format = "aikernel-paged-snapshot-v1", modelId = "example", revision = "r1", architecture = "tiny",
+                converterRevision = "f727eab9afb29fbf6a8a0f1aed30c369a1949bbc", outputType = "q8_0",
+                assets = assets.ToDictionary(name => name, _ => digest),
+                matrices = new Dictionary<string, object> { ["source"] = new { role = "projection", shape = new[] { 2 }, dtype = "F16" } },
+                weightLocations = new Dictionary<string, object> { ["source"] = new { shard = "data.safetensors", byteOffset = 80, byteLength = 4 } },
+                checkpointSha256 = digest, sourceDirectory = root, ruleVersion = "dense-safetensors-2026-12-04.1",
+                allocation = new { contextTokens = 256, weightCacheBytes = 64L << 20, runtimeReserveBytes = 64L << 20 },
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(profile));
+            var memory = new GgufMemoryOptions { SwapDirectory = root, MaximumResidentBytes = 256L << 20,
+                WeightCacheBytes = 64L << 20, RuntimeReserveBytes = 64L << 20 };
+            var graph = new ProbeGraph();
+            var graphs = new Dictionary<string, IModelRegistration<IModelSession>> { ["tiny"] = graph };
+            var cancellation = TestContext.Current.CancellationToken;
+
+            using (var session = SafeTensorProfile.Open(path, "example", "r1", memory, architectures: graphs, cancellationToken: cancellation))
+                Assert.Equal("probe", session.ExecutionBackend);
+
+            var undersized = new GgufMemoryOptions { SwapDirectory = root, MaximumResidentBytes = 256L << 20,
+                WeightCacheBytes = 1L << 20, RuntimeReserveBytes = 64L << 20 };
+            Assert.Contains("available", Assert.Throws<InvalidDataException>(() =>
+                SafeTensorProfile.Open(path, "example", "r1", undersized, architectures: graphs, cancellationToken: cancellation)).Message);
+            File.WriteAllBytes(Path.Combine(root, "data.safetensors"), [4, 3, 2, 1]);
+            Assert.Contains("Source drift for 'data.safetensors'", Assert.Throws<InvalidDataException>(() =>
+                SafeTensorProfile.Open(path, "example", "r1", memory, architectures: graphs, cancellationToken: cancellation)).Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private sealed class ProbeGraph : IModelRegistration<IModelSession>, IModelSession
     {
         internal string? Path { get; private set; }

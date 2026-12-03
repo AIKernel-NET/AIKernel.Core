@@ -381,7 +381,8 @@ public class DenseModelSession : IModelSession
             NormalizeHeads(s.K, l.KNorm);
             profile?.Add(InferenceStage.Normalization,stage);
             stage=profile?.Start()??0;
-            s.Rotate(s.Q,heads,headSize);s.Rotate(s.K,kvHeads,headSize);
+            bool interleaved = file is GgufDenseWeights { Llama3: true };
+            s.Rotate(s.Q,heads,headSize,interleaved);s.Rotate(s.K,kvHeads,headSize,interleaved);
             profile?.Add(InferenceStage.Rope,stage);
             stage=profile?.Start()??0;
             DenseAttentionKernel.Attend(s, index, position, preserveQ8Arithmetic);

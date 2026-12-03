@@ -7,12 +7,12 @@ namespace AIKernel.Hosting;
 public sealed class DenseModelCatalog : IDisposable
 {
     private readonly string _modelId;
-    private readonly DenseModelSession _session;
+    private readonly IModelSession _session;
     private readonly string _swapDirectory;
     private int _disposed;
 
     private DenseModelCatalog(DenseModelConfiguration configuration, long storageBytes, string modelId,
-        DenseModelSession session, string swapDirectory)
+        IModelSession session, string swapDirectory)
     {
         ModelRoot = configuration.ModelRoot;
         Budget = configuration.Budget;
@@ -37,13 +37,13 @@ public sealed class DenseModelCatalog : IDisposable
         => Open(configuration, OpenVerifiedSession, cancellationToken);
 
     internal static DenseModelCatalog Open(DenseModelConfiguration configuration,
-        Func<AdmittedDenseModel, GgufMemoryOptions, DenseModelSession> openSession, CancellationToken cancellationToken)
+        Func<AdmittedDenseModel, GgufMemoryOptions, IModelSession> openSession, CancellationToken cancellationToken)
     {
         configuration = DenseModelAdmission.Normalize(configuration);
         var (model, storageBytes) = DenseModelAdmission.Check(configuration, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var swapDirectory = DenseSwapDirectory.Create(configuration.ModelRoot, configuration.SwapDirectory);
-        DenseModelSession? session = null;
+        IModelSession? session = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -67,7 +67,11 @@ public sealed class DenseModelCatalog : IDisposable
     }
 
     /// <summary>Gets a verified session by exact model ID. Its lifetime is owned by this catalog.</summary>
-    public DenseModelSession GetSession(string modelId)
+    public DenseModelSession GetSession(string modelId) => GetModelSession(modelId) as DenseModelSession ??
+        throw new NotSupportedException("This architecture uses a specialized session. Call GetModelSession(modelId).");
+
+    /// <summary>Gets a verified generation session for any configured graph.</summary>
+    public IModelSession GetModelSession(string modelId)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return string.Equals(modelId, _modelId, StringComparison.Ordinal)
@@ -85,11 +89,19 @@ public sealed class DenseModelCatalog : IDisposable
         }
     }
 
-    private static DenseModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory)
+    private static IModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory)
     {
         var source = model.Source;
         try
         {
+            if (source.SnapshotRevision is not null)
+            {
+                string adjacent = Path.Combine(Path.GetDirectoryName(source.RegistrationFile)!, "weights.gguf");
+                if (!string.Equals(adjacent, model.Checkpoint, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    throw new InvalidDataException("Select the imported weights.gguf beside profile.json so the admitted SSD budget covers the opened weights.");
+                return SafeTensorProfile.Open(source.RegistrationFile, source.ModelId, source.SnapshotRevision, memory,
+                    source.CpuThreads, source.ContextTokens);
+            }
             using var profile = File.OpenRead(source.RegistrationFile);
             if (profile.Length > 1L << 20)
                 throw new InvalidDataException("Registration profile exceeds 1 MiB.");

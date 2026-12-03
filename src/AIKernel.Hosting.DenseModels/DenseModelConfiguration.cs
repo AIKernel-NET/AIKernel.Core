@@ -31,6 +31,9 @@ public sealed record DenseModelSource
     /// <summary>Absolute path to the operator's trusted registration profile.</summary>
     public required string RegistrationFile { get; init; }
 
+    /// <summary>Immutable source revision for a profile created by register_snapshot.py.</summary>
+    public string? SnapshotRevision { get; init; }
+
     /// <summary>RAM reserved for encoded weight pages, in bytes.</summary>
     public required long WeightCacheBytes { get; init; }
 

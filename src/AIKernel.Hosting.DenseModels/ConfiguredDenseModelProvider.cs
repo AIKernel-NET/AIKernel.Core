@@ -8,7 +8,7 @@ using AIKernel.Kernel.Inference;
 
 namespace AIKernel.Hosting;
 
-internal sealed class ConfiguredDenseModelProvider(DenseModelSource source, Func<DenseModelSession> getSession) : IModelProvider
+internal sealed class ConfiguredDenseModelProvider(DenseModelSource source, Func<IModelSession> getSession) : IModelProvider
 {
     private static readonly IProviderCapabilities Capabilities = new TextCapabilities();
 

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <PackageVersion>0.3.1</PackageVersion>
+    <PackageVersion>0.3.2-preview.1</PackageVersion>
     <Version>$(PackageVersion)</Version>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <AssemblyVersion>0.3.1.0</AssemblyVersion>
@@ -10,13 +10,15 @@
     <PackageIcon>aikernel-logo128x128.png</PackageIcon>
     <Title>AIKernel.Hosting.DenseModels</Title>
     <Description>Configuration binding, startup admission and Hosting registration for AIKernel dense models.</Description>
-    <PackageReleaseNotes>Initial release. Connects a host's model configuration to the published Hosting and Kernel APIs.</PackageReleaseNotes>
+    <PackageReleaseNotes>Admits locally imported SafeTensors models through the configured memory budgets and original architecture graph.</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AIKernel.Hosting" Version="[0.3.1.1]" />
-    <PackageReference Include="AIKernel.Kernel" Version="[0.3.0.1]" />
+    <ProjectReference Include="../AIKernel.Kernel/AIKernel.Kernel.csproj" />
     <InternalsVisibleTo Include="AIKernel.Hosting.DenseModels.Tests" />
     <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../tools/local-llm/register_snapshot.py;../../tools/local-llm/snapshot_matrices.py"
+          Pack="true" PackagePath="tools/local-llm/" />
     <None Include="../../assets/aikernel-logo128x128.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

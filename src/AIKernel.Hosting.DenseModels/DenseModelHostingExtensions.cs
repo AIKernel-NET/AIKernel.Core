@@ -33,7 +33,7 @@ public static class DenseModelHostingExtensions
 
         var model = input.Models[0];
         builder.WithModelProvider(services => new ConfiguredDenseModelProvider(model,
-            () => services.GetRequiredService<DenseModelCatalog>().GetSession(model.ModelId)), new ModelPromptCapability
+            () => services.GetRequiredService<DenseModelCatalog>().GetModelSession(model.ModelId)), new ModelPromptCapability
         {
             ProviderId = GetProviderId(model.ModelId),
             ModelId = model.ModelId,

@@ -42,13 +42,13 @@ internal sealed class Qwen3Workspace : IDisposable
             RopeCos[i]=MathF.Cos(angle)*amplitude;RopeSin[i]=MathF.Sin(angle)*amplitude;
         }
     }
-    internal void Rotate(float[] vector,int heads,int headSize)
+    internal void Rotate(float[] vector,int heads,int headSize,bool interleaved = false)
     {
         int half=headSize/2;
         for(int h=0;h<heads;h++)for(int i=0;i<half;i++)
         {
             float c=RopeCos[i],s=RopeSin[i];
-            int a=h*headSize+i,b=a+half;float x=vector[a],y=vector[b];vector[a]=x*c-y*s;vector[b]=x*s+y*c;
+            int a=h*headSize+(interleaved ? 2*i : i),b=a+(interleaved ? 1 : half);float x=vector[a],y=vector[b];vector[a]=x*c-y*s;vector[b]=x*s+y*c;
         }
     }
     public void Dispose()

@@ -18,15 +18,18 @@ internal static unsafe class GptOssMatrix
         if(x.Length<matrix.Columns || output.Length<matrix.Rows || biasOffset<0 ||
             bias is not null && biasOffset>bias.Length-matrix.Rows)
             throw new ArgumentException("GPT-OSS matrix dimensions mismatch.");
-        int columns = matrix.Columns, stride = matrix.RowBytes;
+        void Rows(nint address, int first, int count) =>
+            MultiplyPage(matrix, x, output, bias, biasOffset, options, address, first, count);
         if (pages is null) Rows((nint)file.Pointer(matrix),0,matrix.Rows);
         else pages.VisitRows(matrix,options.CancellationToken,Rows);
+    }
 
-        void Rows(nint start, int first, int count)
-        {
-            int jobs = Math.Min(options.MaxDegreeOfParallelism,count);
-            Parallel.For(0,jobs,options,job => Compute(start,first,count,job,jobs));
-        }
+    internal static void MultiplyPage(GgufWeights.Tensor matrix, float[] x, float[] output, float[]? bias,
+        int biasOffset, ParallelOptions options, nint address, int firstRow, int rowCount)
+    {
+        int columns = matrix.Columns, stride = matrix.RowBytes;
+        int jobs = Math.Min(options.MaxDegreeOfParallelism, rowCount);
+        Parallel.For(0, jobs, options, job => Compute(address, firstRow, rowCount, job, jobs));
         void Compute(nint start, int first, int count, int job, int jobs)
         {
             Span<float> decoded = stackalloc float[32];

@@ -9,15 +9,15 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
 
     internal static IDenseModelWeights Open(string path, int context, int? device, long gpuBudget,
         bool vulkan, bool q8, CudaQ8Kernel? kernel, GgufMemoryOptions? memory, DenseModelRegistration? registration,
-        Action<FileStream, GgufDirectory>? verifyBacking)
+        Action<FileStream, GgufDirectory>? verifyBacking, bool llama3 = false)
     {
         var file = MountedGguf.OpenFile(path, memory is null, registration, verifyBacking);
         try
         {
-            var shape = GgufDenseShape.Read(file, context, device.HasValue, q8, memory is not null);
+            var shape = llama3 ? Llama3PagedGraph.Shape(file, context) : GgufDenseShape.Read(file, context, device.HasValue, q8, memory is not null);
             shape = registration?.BindShape(shape) ?? shape;
             registration?.CheckTokenizer(file);
-            var weights = new GgufDenseWeights(file, shape);
+            var weights = new GgufDenseWeights(file, shape, llama3);
             weights.ConfigureStorage(device, gpuBudget, vulkan, kernel, memory);
             return weights;
         }
@@ -28,12 +28,15 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
         }
     }
 
-    private GgufDenseWeights(GgufWeights file, Qwen3ModelDefinition shape)
+    internal bool Llama3 { get; }
+
+    private GgufDenseWeights(GgufWeights file, Qwen3ModelDefinition shape, bool llama3)
     {
         _file = file;
+        Llama3 = llama3;
         Shape = shape;
-        Tokenizer = IDenseChatTokenizer.FromGguf(file);
-        Rotary = ReadRotary(file, shape.HeadSize);
+        Tokenizer = llama3 ? new Llama3ChatTokenizer(file) : IDenseChatTokenizer.FromGguf(file);
+        Rotary = llama3 ? DenseRotary.Create(shape.HeadSize, 500000, 1, 8192) : ReadRotary(file, shape.HeadSize);
         Embedding = Matrix("token_embd.weight", VocabularySize, shape.Width);
         Output = file.ContainsOutput() ? Matrix("output.weight", VocabularySize, shape.Width) : Embedding;
         FinalNorm = Vector("output_norm.weight", shape.Width);
@@ -96,8 +99,8 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
             Matrix(prefix + "attn_v.weight", kv, width), Matrix(prefix + "attn_output.weight", width, query),
             Matrix(prefix + "ffn_gate.weight", Shape.Hidden, width), Matrix(prefix + "ffn_up.weight", Shape.Hidden, width),
             Matrix(prefix + "ffn_down.weight", width, Shape.Hidden), Vector(prefix + "attn_norm.weight", width),
-            Vector(prefix + "ffn_norm.weight", width), Vector(prefix + "attn_q_norm.weight", Shape.HeadSize),
-            Vector(prefix + "attn_k_norm.weight", Shape.HeadSize));
+            Vector(prefix + "ffn_norm.weight", width), Llama3 ? [] : Vector(prefix + "attn_q_norm.weight", Shape.HeadSize),
+            Llama3 ? [] : Vector(prefix + "attn_k_norm.weight", Shape.HeadSize));
     }
 
     private static (float[], float) ReadRotary(GgufWeights file, int headSize)
@@ -129,6 +132,9 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     {
         var source = Resolve(tensor);
         if (_pages is null) QuantizedCpuMatrix.Multiply(_file, source, input, output, options, backend, profile, prepared);
+        else if (source.Type == 8)
+            _pages.VisitRows(tensor, options.CancellationToken, (address, first, count) =>
+                GptOssMatrix.MultiplyPage(source, input, output, null, 0, options, address, first, count));
         else _pages.VisitRows(tensor, options.CancellationToken, (address, first, count) =>
             QuantizedCpuMatrix.MultiplyPage(address, source, input, output, options, backend, first, count));
     }

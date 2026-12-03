@@ -18,3 +18,5 @@ This release was tested on Windows x64. Use a writable, operator-controlled `Swa
 Each catalog creates its own `aikernel-dense-{Guid}` work directory under `SwapDirectory`. The catalog removes it on disposal or startup failure if it is empty and can be deleted. An abnormal process exit can leave work directories behind, and their files count toward filesystem usage outside `SsdBytes`. Operators should remove leftover work directories after confirming that no active process is using them.
 
 This release uses `AIKernel.Hosting` 0.3.1.1 and `AIKernel.Kernel` 0.3.0.1. Use a DenseModels release built for the matching dependency patch versions when upgrading either dependency.
+
+[Register original SafeTensors and build a searchable knowledge database](https://github.com/AIKernel-NET/AIKernel.NET/blob/dev/docs/tutorials/local-knowledge-db.md) | [Japanese walkthrough](https://github.com/AIKernel-NET/AIKernel.NET/blob/dev/docs/tutorials/local-knowledge-db-jp.md)

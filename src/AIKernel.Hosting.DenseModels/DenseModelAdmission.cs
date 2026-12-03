@@ -84,7 +84,7 @@ internal static class DenseModelAdmission
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidDataException($"Model '{source.ModelId}' has an unreadable checkpoint or registration profile: {error.Message}", error);
+            throw new InvalidDataException($"Model '{source.ModelId}' has an unreadable checkpoint or registration profile: {error.Message} Check both paths. For original SafeTensors, run register_snapshot.py and select its profile.json and weights.gguf.", error);
         }
     }
 

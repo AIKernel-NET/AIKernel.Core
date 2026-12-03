@@ -16,19 +16,31 @@ public static class SafeTensorProfile
 
     /// <summary>Verifies the imported bytes before dispatching to a built-in or host-supplied architecture.</summary>
     public static IModelSession Open(string profilePath, string modelId, string revision, GgufMemoryOptions memory,
-        int threads = 4, int context = 256, IReadOnlyDictionary<string, IModelRegistration<IModelSession>>? architectures = null)
+        int threads = 4, int context = 256, IReadOnlyDictionary<string, IModelRegistration<IModelSession>>? architectures = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
         ArgumentException.ThrowIfNullOrWhiteSpace(revision);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(threads);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(context);
+        cancellationToken.ThrowIfCancellationRequested();
         string path = Path.GetFullPath(profilePath);
         using var profile = File.OpenRead(path);
         if (profile.Length > 16 << 20) throw new InvalidDataException("Import profile exceeds 16 MiB. Check the tensor inventory and recreate the profile.");
-        var receipt = JsonSerializer.Deserialize<Receipt>(profile, new JsonSerializerOptions {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase, RespectNullableAnnotations = true,
-            RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false,
-            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-        });
+        Receipt? receipt;
+        try
+        {
+            receipt = JsonSerializer.Deserialize<Receipt>(profile, new JsonSerializerOptions {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, RespectNullableAnnotations = true,
+                RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false,
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+            });
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Invalid import profile JSON. Recreate profile.json with the registration tool.", error);
+        }
         if (receipt is null || receipt.Format != "aikernel-paged-snapshot-v1" || receipt.ModelId != modelId ||
             receipt.Revision != revision || receipt.OutputType != "q8_0" ||
             receipt.ConverterRevision != "f727eab9afb29fbf6a8a0f1aed30c369a1949bbc" ||
@@ -42,8 +54,9 @@ public static class SafeTensorProfile
             string.IsNullOrWhiteSpace(matrix.Dtype) || matrix.Shape is null || matrix.Shape.Any(d => d < 0)))
             throw new InvalidDataException("Invalid tensor role, shape or dtype. Recreate the matrix definition with --describe and register again.");
         if (receipt.WeightLocations.Count != receipt.Matrices.Count || receipt.WeightLocations.Any(entry =>
-            !receipt.Matrices.ContainsKey(entry.Key) || entry.Value is not { } loc || loc.ByteOffset < 8 ||
-            loc.ByteLength < 0 || loc.ByteOffset > long.MaxValue - loc.ByteLength || !receipt.Assets.ContainsKey(loc.Shard)))
+            !receipt.Matrices.TryGetValue(entry.Key, out var matrix) || entry.Value is not { } loc || loc.ByteOffset < 8 ||
+            loc.ByteLength < 0 || loc.ByteOffset > long.MaxValue - loc.ByteLength || !receipt.Assets.ContainsKey(loc.Shard) ||
+            !loc.Shard.EndsWith(".safetensors", StringComparison.Ordinal) || !FitsStorage(matrix, loc.ByteLength)))
             throw new InvalidDataException("Weight locations differ from the registered matrix slots. Restore all shards and import again.");
         IModelRegistration<IModelSession>? graph = architectures?.GetValueOrDefault(receipt.Architecture) ?? (receipt.Architecture switch {
             "gpt_oss" => ModelRegistration.GptOss20B,
@@ -53,17 +66,66 @@ public static class SafeTensorProfile
         });
         if (graph is null) throw new NotSupportedException($"No paged graph for architecture '{receipt.Architecture}'. Supply a compatible IModelRegistration for this architecture.");
         string weights = Path.Combine(Path.GetDirectoryName(path)!, "weights.gguf");
-        using var verified = File.OpenRead(weights);
-        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(verified), Convert.FromHexString(receipt.CheckpointSha256)))
-            throw new InvalidDataException("Converted checkpoint checksum differs. Restore weights.gguf from the original import or repeat the conversion.");
-        // Open the same inode that was hashed even when another process replaces the directory entry.
-        string backing = OperatingSystem.IsLinux() ? $"/proc/self/fd/{verified.SafeFileHandle.DangerousGetHandle()}" :
-            OperatingSystem.IsMacOS() ? $"/dev/fd/{verified.SafeFileHandle.DangerousGetHandle()}" : weights;
-        try { return graph.OpenSession(backing, threads, context, memory, deviceBudgetBytes: 0); }
+        FileStream? verified = File.OpenRead(weights);
+        try
+        {
+            byte[] buffer = new byte[1024 * 1024];
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            int count;
+            while ((count = verified.Read(buffer)) != 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                hash.AppendData(buffer, 0, count);
+            }
+            if (!CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(receipt.CheckpointSha256)))
+                throw new InvalidDataException("Converted checkpoint checksum differs. Restore weights.gguf from the original import or repeat the conversion.");
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OperatingSystem.IsWindows())
+                return graph.OpenSession(weights, threads, context, memory, deviceBudgetBytes: 0);
+
+            // Keep the verified inode addressable if a graph reopens the checkpoint while paging.
+            string backing = OperatingSystem.IsMacOS() ? $"/dev/fd/{verified.SafeFileHandle.DangerousGetHandle()}" :
+                $"/proc/self/fd/{verified.SafeFileHandle.DangerousGetHandle()}";
+            var session = new VerifiedSession(graph.OpenSession(backing, threads, context, memory, deviceBudgetBytes: 0), verified);
+            verified = null;
+            return session;
+        }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException)
         {
             throw new InvalidDataException($"Architecture '{receipt.Architecture}' rejected this checkpoint: {e.Message} Verify the model variant, tensor encoding and graph support.", e);
         }
+        finally { verified?.Dispose(); }
+    }
+
+    private sealed class VerifiedSession(IModelSession session, FileStream backing) : IModelSession
+    {
+        public string ExecutionBackend => session.ExecutionBackend;
+        public Task<CpuGeneration> GenerateAsync(string system, string user, int maxNewTokens = 128,
+            CancellationToken cancellationToken = default) => session.GenerateAsync(system, user, maxNewTokens, cancellationToken);
+        public void Dispose()
+        {
+            try { session.Dispose(); }
+            finally { backing.Dispose(); }
+        }
+    }
+
+    private static bool FitsStorage(Matrix matrix, long byteLength)
+    {
+        int bits = matrix.Dtype switch
+        {
+            "BOOL" or "U8" or "I8" or "F8_E4M3" or "F8_E5M2" or "F8_E8M0" => 8,
+            "U16" or "I16" or "F16" or "BF16" => 16, "U32" or "I32" or "F32" => 32,
+            "U64" or "I64" or "F64" => 64, "F4" => 4, "F6_E2M3" or "F6_E3M2" => 6, _ => 0
+        };
+        if (bits == 0) return false;
+        if (matrix.Shape.Contains(0)) return byteLength == 0;
+        ulong size = (ulong)bits;
+        foreach (int dimension in matrix.Shape)
+        {
+            if (size > ulong.MaxValue / (uint)dimension) return false;
+            size *= (uint)dimension;
+        }
+        return size % 8 == 0 && size / 8 == (ulong)byteLength;
     }
 
     private static bool IsDigest(string value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);

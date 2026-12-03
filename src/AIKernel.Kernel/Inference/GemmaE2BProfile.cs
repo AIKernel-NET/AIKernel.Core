@@ -27,7 +27,24 @@ public partial class GemmaTextSession
                 hidden.Where((v,i)=>Convert.ToInt32(v)!=HiddenWidth(i)).Any())throw new InvalidDataException("Unsupported Gemma layer pattern.");
             // Every tensor in this tied-embedding definition is required below; reject extra heads,
             // experts or encoders rather than silently executing only an arbitrary subset.
-            if(file.Tensors.Count!=541||file.ContainsOutput()||file.Tensors.Values.Any(t=>t.Rank>2||t.Type is not (0 or 1 or 2 or 8 or 12 or 14 or 30)))
+            int expectedTensors = 541;
+            if (file.Tensors.Count == expectedTensors + (LayerCount - Owners) * 3)
+            {
+                // Some converters retain K, V and K-norm for shared-KV layers.
+                // The text graph reads those layers' keys and values from their designated owner.
+                for (int layer = Owners; layer < LayerCount; layer++)
+                {
+                    int head = IsLocal(layer) ? 256 : 512;
+                    string prefix = $"blk.{layer}.attn_";
+                    file.Require(prefix + "k.weight", head, Width);
+                    file.Require(prefix + "v.weight", head, Width);
+                    var norm = file.Tensors.GetValueOrDefault(prefix + "k_norm.weight");
+                    if (norm is null || norm.Rank != 1 || norm.Columns != head || norm.Type != 0)
+                        throw new InvalidDataException($"Invalid optional shared-KV norm in Gemma layer {layer}.");
+                }
+                expectedTensors += (LayerCount - Owners) * 3;
+            }
+            if(file.Tensors.Count!=expectedTensors||file.ContainsOutput()||file.Tensors.Values.Any(t=>t.Rank>2||t.Type is not (0 or 1 or 2 or 8 or 12 or 14 or 30)))
                 throw new NotSupportedException("Expected the tied-embedding E2B text tensor set; extra heads, experts and encoders are unsupported.");
         }
         internal static (float[], float[]) Rotary(float[] factors)

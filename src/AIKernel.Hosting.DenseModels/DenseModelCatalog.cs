@@ -34,7 +34,7 @@ public sealed class DenseModelCatalog : IDisposable
     /// <summary>Validates all declarations and opens them through the Kernel registration path.</summary>
     /// <remarks>The caller owns the returned catalog. Its empty private swap directory is removed on failure or disposal.</remarks>
     public static DenseModelCatalog Open(DenseModelConfiguration configuration, CancellationToken cancellationToken = default)
-        => Open(configuration, OpenVerifiedSession, cancellationToken);
+        => Open(configuration, (model, memory) => OpenVerifiedSession(model, memory, cancellationToken), cancellationToken);
 
     internal static DenseModelCatalog Open(DenseModelConfiguration configuration,
         Func<AdmittedDenseModel, GgufMemoryOptions, IModelSession> openSession, CancellationToken cancellationToken)
@@ -89,7 +89,7 @@ public sealed class DenseModelCatalog : IDisposable
         }
     }
 
-    private static IModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory)
+    private static IModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory, CancellationToken cancellationToken)
     {
         var source = model.Source;
         try
@@ -100,7 +100,7 @@ public sealed class DenseModelCatalog : IDisposable
                 if (!string.Equals(adjacent, model.Checkpoint, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     throw new InvalidDataException("Select the imported weights.gguf beside profile.json so the admitted SSD budget covers the opened weights.");
                 return SafeTensorProfile.Open(source.RegistrationFile, source.ModelId, source.SnapshotRevision, memory,
-                    source.CpuThreads, source.ContextTokens);
+                    source.CpuThreads, source.ContextTokens, cancellationToken: cancellationToken);
             }
             using var profile = File.OpenRead(source.RegistrationFile);
             if (profile.Length > 1L << 20)

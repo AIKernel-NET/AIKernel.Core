@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,14 @@ import tempfile
 from snapshot_matrices import bind_inputs, definitions, validate
 
 CONVERTER_REVISION = "f727eab9afb29fbf6a8a0f1aed30c369a1949bbc"
+
+
+# The storage width in a SafeTensors shard is independent of the converted GGUF encoding.
+DTYPE_BITS = {
+    "BOOL": 8, "U8": 8, "I8": 8, "U16": 16, "I16": 16, "U32": 32, "I32": 32,
+    "U64": 64, "I64": 64, "F16": 16, "BF16": 16, "F32": 32, "F64": 64,
+    "F8_E4M3": 8, "F8_E5M2": 8, "F8_E8M0": 8, "F4": 4, "F6_E2M3": 6, "F6_E3M2": 6,
+}
 
 
 def unique(pairs):
@@ -50,18 +59,23 @@ def read_snapshot(root):
             for name, tensor in sorted(((k, v) for k, v in header.items() if k != "__metadata__"),
                                        key=lambda pair: pair[1]["data_offsets"]):
                 start, stop = tensor["data_offsets"]
-                if name in observed or start != end or stop < start:
+                if type(start) is not int or type(stop) is not int or name in observed or start != end or stop < start:
                     raise ValueError(f"Inconsistent tensor offsets or duplicate {name}. Restore the original shard set.")
                 observed[name] = shard.name
                 shape, dtype = tensor["shape"], tensor["dtype"]
                 if not isinstance(shape, list) or any(type(n) is not int or n < 0 for n in shape) or not isinstance(dtype, str):
                     raise ValueError(f"Invalid shape or dtype for '{name}'. Restore the original tensor header.")
+                bits = DTYPE_BITS.get(dtype)
+                if bits is None or math.prod(shape) * bits != (stop - start) * 8:
+                    raise ValueError(f"Payload length does not match shape and dtype for '{name}'. Restore the original tensor header.")
                 inventory[name] = {"shape": shape, "dtype": dtype,
                                    "location": {"shard": shard.name, "byteOffset": size + 8 + start,
                                                 "byteLength": stop - start}}
                 end = stop
             if not header or end != shard.stat().st_size - size - 8:
                 raise ValueError(f"Wrong payload length in {shard.name}. Re-download this shard.")
+    if not inventory:
+        raise ValueError("Snapshot has no tensor definitions. Supply the original model weights.")
     if index.exists() and json.loads(index.read_bytes(), object_pairs_hook=unique)["weight_map"] != observed:
         raise ValueError("Shard index and actual tensors differ. Restore all files from one revision.")
     # Only these local data files are made visible to the converter.
@@ -81,6 +95,8 @@ def register(args):
     definition = (json.loads(args.definition.read_bytes(), object_pairs_hook=unique)
                   if args.definition else definitions(architecture, inventory))
     aliases = validate(definition, architecture, inventory)
+    if target.is_relative_to(root):
+        raise ValueError("Choose an output path outside the source snapshot.")
     if args.describe:
         with target.open("x", encoding="utf8") as file:
             json.dump(definition, file, ensure_ascii=False, indent=2)
@@ -111,12 +127,17 @@ def register(args):
             except OSError:
                 shutil.copyfile(source, copy)
             receipts[source.name] = digest(copy)
+        # Bind the definition to the staged headers whose source digests are recorded.
+        staged_arch, _, staged_inventory = read_snapshot(inputs)
+        if staged_arch != architecture or staged_inventory != inventory:
+            raise ValueError("Staged matrix definitions or weight locations changed. Restore one complete snapshot and retry.")
         bind_inputs(inputs, aliases)
         output = stage / "registered"
         output.mkdir()
         checkpoint = output / "weights.gguf"
         env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", OMP_NUM_THREADS="4",
                    MKL_NUM_THREADS="4", PYTHONDONTWRITEBYTECODE="1")
+        env.pop("NO_LOCAL_GGUF", None)
         subprocess.run([sys.executable, str(converter / "convert_hf_to_gguf.py"), str(inputs),
                         "--outfile", str(checkpoint), "--outtype", "q8_0", "--use-temp-file"], check=True, env=env)
         if any(digest(root / name) != expected for name, expected in receipts.items()):

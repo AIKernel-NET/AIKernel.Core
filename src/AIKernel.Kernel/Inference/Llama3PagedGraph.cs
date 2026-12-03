@@ -23,7 +23,7 @@ public sealed class Llama3PagedGraph : IModelRegistration<DenseModelSession>
             file.Int("llama.feed_forward_length") != 14336 || file.Int("llama.block_count") != 32 ||
             file.Int("llama.attention.head_count") != 32 || file.Int("llama.attention.head_count_kv") != 8 ||
             file.Float("llama.rope.freq_base", 0) != 500000 || file.Int("llama.context_length") != 8192 ||
-            context > 8192 || file.Metadata.GetValueOrDefault("llama.rope.scaling.type") is not (null or "none") ||
+            context is < 1 or > 8192 || file.Metadata.GetValueOrDefault("llama.rope.scaling.type") is not (null or "none") ||
             file.Float("llama.attention.layer_norm_rms_epsilon", 0) != 1e-5f || file.Tensors.Count != 291 ||
             file.Tensors.Values.Any(t => t.Rank > 2 || (t.Rank == 2 ? t.Type != 8 : t.Type != 0)))
             throw new NotSupportedException("Expected unscaled Llama 3 8B Instruct, Q8_0 matrices, F32 norms and Llama 3 BPE. Check the variant and import again.");

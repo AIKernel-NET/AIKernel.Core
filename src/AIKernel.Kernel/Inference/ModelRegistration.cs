@@ -62,7 +62,9 @@ internal static class ModelPlacement
             Backend = placement.Ordinal.HasValue ? Gemma4Backend.CudaResident : Gemma4Backend.Auto,
             MaximumResidentGpuBytes = budget, Memory = HostMemory(memory)
         };
-        return new(path, threads, context, 4L << 30, execution);
+        // An E2B Q8_0 text import including the optional shared-KV projections occupies about 4.9 GB.
+        long fileLimit = memory is null ? 4L << 30 : 6L << 30;
+        return new(path, threads, context, fileLimit, execution);
     }
 
     private static Gemma4MemoryOptions? HostMemory(GgufMemoryOptions? memory) =>

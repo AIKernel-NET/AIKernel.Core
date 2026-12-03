@@ -34,5 +34,23 @@ class MatrixDefinitionTests(unittest.TestCase):
             self.assertEqual(location["byteLength"], 4)
 
 
+class SourceLayoutTests(unittest.TestCase):
+    def test_invalid_storage_width_and_empty_snapshot(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "config.json").write_text('{"model_type":"tiny"}')
+            (root / "tokenizer.json").write_text('{}')
+            shard = root / "model.safetensors"
+            for header, payload, reason in [
+                ({"__metadata__": {}}, b"", "no tensor"),
+                ({"w": {"shape": [2], "dtype": "F16", "data_offsets": [0, 2]}}, b"xx", "Payload length"),
+                ({"w": {"shape": [2], "dtype": "unknown", "data_offsets": [0, 2]}}, b"xx", "Payload length")
+            ]:
+                encoded = json.dumps(header).encode()
+                shard.write_bytes(struct.pack("<Q", len(encoded)) + encoded + payload)
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    read_snapshot(root)
+
+
 if __name__ == "__main__":
     unittest.main()

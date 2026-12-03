@@ -92,6 +92,8 @@ internal static class DenseModelAdmission
     {
         if (source.WeightCacheBytes < MiB || source.RuntimeReserveBytes < 64 * MiB || source.VramBytes < 0)
             throw new InvalidDataException($"Model '{source.ModelId}' requires at least 1 MiB of cache, 64 MiB of runtime reserve, and a nonnegative VRAM allowance.");
+        if (source.SnapshotRevision is not null && string.IsNullOrWhiteSpace(source.SnapshotRevision))
+            throw new InvalidDataException($"Model '{source.ModelId}' needs an immutable SnapshotRevision for the import profile.");
         if (source.VramBytes != 0)
             throw new InvalidDataException($"VRAM allocation is unavailable for model '{source.ModelId}' in the CPU paging path. Specify a zero model VRAM allowance.");
         if (source.CpuThreads is < 1 or > 6 || source.ContextTokens is < 64 or > 2048 ||

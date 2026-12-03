@@ -132,7 +132,7 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     {
         var source = Resolve(tensor);
         if (_pages is null) QuantizedCpuMatrix.Multiply(_file, source, input, output, options, backend, profile, prepared);
-        else if (source.Type == 8)
+        else if (Llama3 && source.Type == 8)
             _pages.VisitRows(tensor, options.CancellationToken, (address, first, count) =>
                 GptOssMatrix.MultiplyPage(source, input, output, null, 0, options, address, first, count));
         else _pages.VisitRows(tensor, options.CancellationToken, (address, first, count) =>

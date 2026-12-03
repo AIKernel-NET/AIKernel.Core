@@ -27,4 +27,59 @@ public sealed class SafeTensorProfileTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void VerifiesImportedBytesAndKeepsTheSelectedGraphReadable()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            byte[] bytes = [1, 2, 3, 4];
+            string digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            string path = Path.Combine(root, "profile.json");
+            string weights = Path.Combine(root, "weights.gguf");
+            File.WriteAllBytes(weights, bytes);
+            var receipt = new {
+                format = "aikernel-paged-snapshot-v1", modelId = "example", revision = "r1", architecture = "tiny",
+                converterRevision = "f727eab9afb29fbf6a8a0f1aed30c369a1949bbc", outputType = "q8_0",
+                assets = new Dictionary<string,string> { ["config.json"] = digest, ["tokenizer.json"] = digest, ["data.safetensors"] = digest },
+                matrices = new Dictionary<string,object> { ["source"] = new { role = "projection", shape = new[] { 2 }, dtype = "F16" } },
+                weightLocations = new Dictionary<string,object> { ["source"] = new { shard = "data.safetensors", byteOffset = 80, byteLength = 4 } },
+                checkpointSha256 = digest
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(receipt));
+            var memory = new GgufMemoryOptions { SwapDirectory = root };
+            var graph = new ProbeGraph();
+            var graphs = new Dictionary<string, IModelRegistration<IModelSession>> { ["tiny"] = graph };
+            using (var session = SafeTensorProfile.Open(path, "example", "r1", memory, architectures: graphs))
+            {
+                Assert.Equal("probe", session.ExecutionBackend);
+                Assert.Equal(bytes, File.ReadAllBytes(graph.Path!));
+            }
+            File.WriteAllBytes(weights, [4, 3, 2, 1]);
+            Assert.Contains("checksum", Assert.Throws<InvalidDataException>(() =>
+                SafeTensorProfile.Open(path, "example", "r1", memory, architectures: graphs)).Message);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            Assert.Throws<OperationCanceledException>(() => SafeTensorProfile.Open(path, "example", "r1", memory,
+                architectures: graphs, cancellationToken: cancelled.Token));
+            File.WriteAllText(path, "{");
+            Assert.Contains("JSON", Assert.Throws<InvalidDataException>(() => SafeTensorProfile.Open(path, "example", "r1", memory)).Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class ProbeGraph : IModelRegistration<IModelSession>, IModelSession
+    {
+        internal string? Path { get; private set; }
+        public string ExecutionBackend => "probe";
+        public IModelSession OpenSession(string path, int threads, int context, GgufMemoryOptions? memory, long? deviceBudgetBytes)
+        {
+            Path = path;
+            return this;
+        }
+        public Task<CpuGeneration> GenerateAsync(string system, string user, int maxNewTokens, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public void Dispose() { }
+    }
 }

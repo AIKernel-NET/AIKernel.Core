@@ -13,11 +13,6 @@ internal static unsafe class GptOssMatrix
     internal static void Multiply(GgufWeights file, GgufWeights.Tensor matrix, float[] x, float[] output,
         float[]? bias, int biasOffset, ParallelOptions options, GgufPagedWeights? pages = null)
     {
-        if(matrix.Rank>2 || matrix.Type is not (0 or 8 or 39))
-            throw new NotSupportedException("Expected an F32, Q8_0 or MXFP4 matrix slice.");
-        if(x.Length<matrix.Columns || output.Length<matrix.Rows || biasOffset<0 ||
-            bias is not null && biasOffset>bias.Length-matrix.Rows)
-            throw new ArgumentException("GPT-OSS matrix dimensions mismatch.");
         void Rows(nint address, int first, int count) =>
             MultiplyPage(matrix, x, output, bias, biasOffset, options, address, first, count);
         if (pages is null) Rows((nint)file.Pointer(matrix),0,matrix.Rows);
@@ -27,8 +22,16 @@ internal static unsafe class GptOssMatrix
     internal static void MultiplyPage(GgufWeights.Tensor matrix, float[] x, float[] output, float[]? bias,
         int biasOffset, ParallelOptions options, nint address, int firstRow, int rowCount)
     {
+        if(matrix.Rank>2 || matrix.Type is not (0 or 8 or 39))
+            throw new NotSupportedException("Expected an F32, Q8_0 or MXFP4 matrix slice.");
+        if(x.Length<matrix.Columns || output.Length<matrix.Rows || biasOffset<0 ||
+            bias is not null && biasOffset>bias.Length-matrix.Rows)
+            throw new ArgumentException("GPT-OSS matrix dimensions mismatch.");
+        if (firstRow < 0 || rowCount < 0 || firstRow > matrix.Rows - rowCount)
+            throw new ArgumentOutOfRangeException(nameof(rowCount));
         int columns = matrix.Columns, stride = matrix.RowBytes;
-        int jobs = Math.Min(options.MaxDegreeOfParallelism, rowCount);
+        int limit = options.MaxDegreeOfParallelism < 0 ? Environment.ProcessorCount : options.MaxDegreeOfParallelism;
+        int jobs = Math.Min(limit, rowCount);
         Parallel.For(0, jobs, options, job => Compute(address, firstRow, rowCount, job, jobs));
         void Compute(nint start, int first, int count, int job, int jobs)
         {

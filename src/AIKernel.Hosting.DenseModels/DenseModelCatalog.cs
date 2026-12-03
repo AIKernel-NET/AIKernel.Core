@@ -34,7 +34,15 @@ public sealed class DenseModelCatalog : IDisposable
     /// <summary>Validates all declarations and opens them through the Kernel registration path.</summary>
     /// <remarks>The caller owns the returned catalog. Its empty private swap directory is removed on failure or disposal.</remarks>
     public static DenseModelCatalog Open(DenseModelConfiguration configuration, CancellationToken cancellationToken = default)
-        => Open(configuration, (model, memory) => OpenVerifiedSession(model, memory, cancellationToken), cancellationToken);
+        => Open(configuration, (model, memory) => OpenVerifiedSession(model, memory, null, cancellationToken), cancellationToken);
+
+    /// <summary>Opens a configured model with additional operator-supplied paged graph registrations.</summary>
+    public static DenseModelCatalog Open(DenseModelConfiguration configuration,
+        IReadOnlyDictionary<string, IModelRegistration<IModelSession>> architectures, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(architectures);
+        return Open(configuration, (model, memory) => OpenVerifiedSession(model, memory, architectures, cancellationToken), cancellationToken);
+    }
 
     internal static DenseModelCatalog Open(DenseModelConfiguration configuration,
         Func<AdmittedDenseModel, GgufMemoryOptions, IModelSession> openSession, CancellationToken cancellationToken)
@@ -67,7 +75,7 @@ public sealed class DenseModelCatalog : IDisposable
     }
 
     /// <summary>Gets a verified session by exact model ID. Its lifetime is owned by this catalog.</summary>
-    public DenseModelSession GetSession(string modelId) => GetModelSession(modelId) as DenseModelSession ??
+    public DenseModelSession GetSession(string modelId) => SafeTensorProfile.DenseSession(GetModelSession(modelId)) ??
         throw new NotSupportedException("This architecture uses a specialized session. Call GetModelSession(modelId).");
 
     /// <summary>Gets a verified generation session for any configured graph.</summary>
@@ -89,7 +97,8 @@ public sealed class DenseModelCatalog : IDisposable
         }
     }
 
-    private static IModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory, CancellationToken cancellationToken)
+    private static IModelSession OpenVerifiedSession(AdmittedDenseModel model, GgufMemoryOptions memory,
+        IReadOnlyDictionary<string, IModelRegistration<IModelSession>>? architectures, CancellationToken cancellationToken)
     {
         var source = model.Source;
         try
@@ -100,7 +109,7 @@ public sealed class DenseModelCatalog : IDisposable
                 if (!string.Equals(adjacent, model.Checkpoint, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     throw new InvalidDataException("Select the imported weights.gguf beside profile.json so the admitted SSD budget covers the opened weights.");
                 return SafeTensorProfile.Open(source.RegistrationFile, source.ModelId, source.SnapshotRevision, memory,
-                    source.CpuThreads, source.ContextTokens, cancellationToken: cancellationToken);
+                    source.CpuThreads, source.ContextTokens, architectures, cancellationToken);
             }
             using var profile = File.OpenRead(source.RegistrationFile);
             if (profile.Length > 1L << 20)

@@ -55,6 +55,8 @@ public sealed class SafeTensorProfileTests
             {
                 Assert.Equal("probe", session.ExecutionBackend);
                 Assert.Equal(bytes, File.ReadAllBytes(graph.Path!));
+                if (OperatingSystem.IsWindows())
+                    Assert.Throws<IOException>(() => File.Open(weights, FileMode.Open, FileAccess.Write, FileShare.Read).Dispose());
             }
             File.WriteAllBytes(weights, [4, 3, 2, 1]);
             Assert.Contains("checksum", Assert.Throws<InvalidDataException>(() =>

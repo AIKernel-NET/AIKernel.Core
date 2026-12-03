@@ -80,25 +80,28 @@ public static class SafeTensorProfile
             if (!CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(receipt.CheckpointSha256)))
                 throw new InvalidDataException("Converted checkpoint checksum differs. Restore weights.gguf from the original import or repeat the conversion.");
             cancellationToken.ThrowIfCancellationRequested();
-            if (OperatingSystem.IsWindows())
-                return graph.OpenSession(weights, threads, context, memory, deviceBudgetBytes: 0);
-
-            // Keep the verified inode addressable if a graph reopens the checkpoint while paging.
-            string backing = OperatingSystem.IsMacOS() ? $"/dev/fd/{verified.SafeFileHandle.DangerousGetHandle()}" :
-                $"/proc/self/fd/{verified.SafeFileHandle.DangerousGetHandle()}";
-            var session = new VerifiedSession(graph.OpenSession(backing, threads, context, memory, deviceBudgetBytes: 0), verified);
+            // Keep the hashed file open for the session lifetime, including lazy graph reads.
+            string backing = OperatingSystem.IsWindows() ? weights : OperatingSystem.IsMacOS() ?
+                $"/dev/fd/{verified.SafeFileHandle.DangerousGetHandle()}" : $"/proc/self/fd/{verified.SafeFileHandle.DangerousGetHandle()}";
+            IModelSession inner;
+            try { inner = graph.OpenSession(backing, threads, context, memory, deviceBudgetBytes: 0); }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException)
+            {
+                throw new InvalidDataException($"Architecture '{receipt.Architecture}' rejected this checkpoint: {error.Message} Verify the model variant, tensor encoding and graph support.", error);
+            }
+            var session = new VerifiedSession(inner, verified);
             verified = null;
             return session;
-        }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
-        {
-            throw new InvalidDataException($"Architecture '{receipt.Architecture}' rejected this checkpoint: {e.Message} Verify the model variant, tensor encoding and graph support.", e);
         }
         finally { verified?.Dispose(); }
     }
 
+    internal static DenseModelSession? DenseSession(IModelSession session) =>
+        (session is VerifiedSession imported ? imported.Inner : session) as DenseModelSession;
+
     private sealed class VerifiedSession(IModelSession session, FileStream backing) : IModelSession
     {
+        internal IModelSession Inner => session;
         public string ExecutionBackend => session.ExecutionBackend;
         public Task<CpuGeneration> GenerateAsync(string system, string user, int maxNewTokens = 128,
             CancellationToken cancellationToken = default) => session.GenerateAsync(system, user, maxNewTokens, cancellationToken);

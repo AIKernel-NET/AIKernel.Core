@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <UseAIKernelContractSource>false</UseAIKernelContractSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0.1]" />
+  </ItemGroup>
+</Project>

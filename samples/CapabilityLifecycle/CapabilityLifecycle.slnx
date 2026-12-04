@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="../../src/AIKernel.Core.CapabilityLifecycle/AIKernel.Core.CapabilityLifecycle.csproj" />
+  <Project Path="../../tests/AIKernel.Core.CapabilityLifecycle.Tests/AIKernel.Core.CapabilityLifecycle.Tests.csproj" />
+  <Project Path="SceneReference/SceneReference.csproj" />
+  <Project Path="TextDigest/TextDigest.csproj" />
+</Solution>

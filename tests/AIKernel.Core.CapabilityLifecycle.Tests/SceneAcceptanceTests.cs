@@ -128,6 +128,20 @@ public sealed class SceneAcceptanceTests
     }
 
     [Fact]
+    public async Task OverridingTheOnlyChannelEndsTheLease()
+    {
+        var snapshot = Yes(await host.ImportAsync((await Current()).Version, Asset, "model", Token));
+        var id = snapshot.Models.Single().ModelId;
+        var target = new ScenePerformanceTarget("scene", id, Asset);
+        var duration = TimeSpan.FromSeconds(1);
+        var lease = Yes(await host.BeginAsync(target, ["face"], [], duration, Token));
+        Yes(await host.ApplyAsync(snapshot.Version, [new(id, Value("face", 2))], Token));
+        Assert.Equal(SceneFailure.LeaseExpired, No(await host.ApplyAsync(lease.LeaseId, [Value("face", 1)], Token)));
+        Assert.Empty(Yes(await host.ReadFrameAsync(id, Token)));
+        Yes(await host.BeginAsync(target, ["face"], [], duration, Token));
+    }
+
+    [Fact]
     public async Task OnlyReferencedModelsArePinnedDuringPlayback()
     {
         var first = Yes(await host.ImportAsync((await Current()).Version, Asset, "actor", Token));
@@ -135,9 +149,9 @@ public sealed class SceneAcceptanceTests
         var actor = first.Models.Single().ModelId;
         var apply = new SceneActionStep.Apply([new(actor, Value("x", 1))], TimeSpan.Zero);
         Assert.Equal(SceneFailure.InvalidInput, No(await host.SaveAsync("scene", "bad", null, "bad",
-            new SceneActionDefinition.Script([apply with { Duration = TimeSpan.FromSeconds(-1) }]), Token)));
+            new SceneActionDefinition.Script([new SceneActionStep.Parallel([apply with { Duration = TimeSpan.FromSeconds(-1) }])]), Token)));
         var cue = Yes(await host.SaveAsync("scene", "cue", null, "cue", new SceneActionDefinition.Script(
-            [new SceneActionStep.Wait(TimeSpan.FromMinutes(1)), apply]), Token));
+            [new SceneActionStep.Wait(TimeSpan.FromMinutes(1)), new SceneActionStep.Parallel([apply])]), Token));
         var play = Yes(await host.PlayAsync(added.Version, "cue", cue.Revision, false, Token));
         try
         {

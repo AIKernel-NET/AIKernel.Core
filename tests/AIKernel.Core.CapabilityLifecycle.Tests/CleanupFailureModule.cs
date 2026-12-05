@@ -3,11 +3,31 @@ using AIKernel.Dtos.Capabilities;
 
 namespace AIKernel.Core.CapabilityLifecycle.Tests;
 
-public sealed class CleanupFailureModule : ICapabilityModuleInvoker, IDisposable
+public abstract class CleanupResultModule : ICapabilityModuleInvoker
 {
+    protected Dictionary<string, string> Metadata { get; } = new() { ["module"] = "captured" };
+
     public ValueTask<CapabilityInvocationResult> InvokeAsync(CapabilityInvocationRequest request, CancellationToken cancellationToken = default)
         => ValueTask.FromResult(new CapabilityInvocationResult(request.InvocationId, request.CapabilityId,
-            true, "complete", null, null, request.ReplayLogHash, new Dictionary<string, string>()));
+            true, "complete", null, null, request.ReplayLogHash, Metadata));
 
-    public void Dispose() => throw new IOException("Controlled cleanup failure.");
+    protected void FailCleanup()
+    {
+        Metadata.Clear();
+        throw new IOException("Controlled cleanup failure.");
+    }
+}
+
+public sealed class CleanupFailureModule : CleanupResultModule, IDisposable
+{
+    public void Dispose() => FailCleanup();
+}
+
+public sealed class AsyncCleanupFailureModule : CleanupResultModule, IAsyncDisposable
+{
+    public ValueTask DisposeAsync()
+    {
+        FailCleanup();
+        return ValueTask.CompletedTask;
+    }
 }

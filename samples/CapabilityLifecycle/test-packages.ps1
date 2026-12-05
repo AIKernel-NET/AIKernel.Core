@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (Test-Path $WorkDirectory) { throw 'Choose a new directory for the isolated consumer and its empty cache.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$work = [IO.Directory]::CreateDirectory($WorkDirectory).FullName
+$work = (New-Item -ItemType Directory -Path $WorkDirectory -ErrorAction Stop).FullName
 function XmlPath([string]$path) { [Security.SecurityElement]::Escape((Resolve-Path $path).Path) }
 $packages = Join-Path $work 'packages'
 $config = Join-Path $work 'NuGet.Config'

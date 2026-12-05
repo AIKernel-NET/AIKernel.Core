@@ -210,7 +210,9 @@ public sealed class ManagedCapabilityHost : ICapabilityLifecycle, ICapabilityMod
             {
                 var output = await invoker.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
                 result = output?.InvocationId == request.InvocationId && output.CapabilityId == request.CapabilityId
-                    ? output : Failure(request, "INVALID_MODULE_RESULT");
+                    ? output with { Metadata = output.Metadata?.ToImmutableDictionary(StringComparer.Ordinal)
+                        ?? ImmutableDictionary<string, string>.Empty }
+                    : Failure(request, "INVALID_MODULE_RESULT");
             }
             finally
             {
@@ -224,7 +226,7 @@ public sealed class ManagedCapabilityHost : ICapabilityLifecycle, ICapabilityMod
             if (cleanupFailed)
             {
                 // A completed operation may have side effects; never turn cleanup into a retryable invocation failure.
-                result = result with { Metadata = (result.Metadata ?? ImmutableDictionary<string, string>.Empty).ToImmutableDictionary(StringComparer.Ordinal)
+                result = result with { Metadata = result.Metadata.ToImmutableDictionary(StringComparer.Ordinal)
                     .SetItem("host.cleanup_failed", "true") };
             }
             return result;

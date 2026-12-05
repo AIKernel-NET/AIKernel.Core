@@ -20,12 +20,12 @@ public sealed class LifecycleTests
 
     public LifecycleTests() : this(typeof(TextDigestInvoker)) { }
 
-    private LifecycleTests(Type entry)
+    private LifecycleTests(Type entry, string? entryPoint = null)
     {
         image = File.ReadAllBytes(entry.Assembly.Location);
         string hash = Convert.ToHexStringLower(SHA256.HashData(image));
         var descriptor = new CapabilityModuleDescriptor("digest", "Text digest", CapabilityModuleKind.ManagedAssembly,
-            CapabilityInvocationMode.AssemblyReference, "1", entry.FullName, "digest.dll", hash,
+            CapabilityInvocationMode.AssemblyReference, "1", entryPoint ?? entry.FullName, "digest.dll", hash,
             ["text.sha256"], ["run"], metadata);
         rom = JsonSerializer.SerializeToUtf8Bytes(descriptor);
         var uri = new Uri("https://example.org/catalog");
@@ -178,14 +178,27 @@ public sealed class LifecycleTests
     }
 
     [Fact]
-    public async Task CleanupFailurePreservesCompletedResult()
+    public async Task VerifierRejectsAssemblyQualifiedEntryPoint()
     {
-        var fixture = new LifecycleTests(typeof(CleanupFailureModule));
+        var fixture = new LifecycleTests(typeof(TextDigestInvoker), typeof(TextDigestInvoker).AssemblyQualifiedName);
+        var host = fixture.Host();
+        var token = TestContext.Current.CancellationToken;
+        var registered = Success(await host.RegisterAsync(fixture.registration, token));
+        Assert.Equal(CapabilityLifecycleError.Unsupported, Error(await host.VerifyAsync(registered.RegistrationId, token)));
+    }
+
+    [Theory]
+    [InlineData(typeof(CleanupFailureModule))]
+    [InlineData(typeof(AsyncCleanupFailureModule))]
+    public async Task CleanupFailurePreservesCompletedResult(Type type)
+    {
+        var fixture = new LifecycleTests(type);
         var host = fixture.Host();
         await fixture.Activate(host);
         var result = await host.InvokeAsync(fixture.request, TestContext.Current.CancellationToken);
         Assert.True(result.Succeeded);
         Assert.Equal("complete", result.OutputHash);
+        Assert.Equal("captured", result.Metadata["module"]);
         Assert.Equal("true", result.Metadata["host.cleanup_failed"]);
     }
 

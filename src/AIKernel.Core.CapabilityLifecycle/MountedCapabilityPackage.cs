@@ -103,7 +103,7 @@ public sealed class MountedCapabilityPackage
         }
         catch (JsonException) { return CapabilityLifecycleError.InvalidDeclaration; }
         catch (Exception e) when (e is BadImageFormatException or TypeLoadException or FileNotFoundException
-            or FileLoadException or AmbiguousMatchException) { return CapabilityLifecycleError.Unsupported; }
+            or FileLoadException or AmbiguousMatchException or ArgumentException) { return CapabilityLifecycleError.Unsupported; }
     }
 
     private static bool IsCompatible(byte[] image, string entryPoint)
@@ -117,11 +117,16 @@ public sealed class MountedCapabilityPackage
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         using var metadata = new MetadataLoadContext(new PathAssemblyResolver(paths), typeof(object).Assembly.GetName().Name);
         var module = metadata.LoadFromByteArray(image);
-        foreach (var reference in module.GetReferencedAssemblies()) metadata.LoadFromAssemblyName(reference);
+        foreach (var reference in module.GetReferencedAssemblies())
+        {
+            var resolved = metadata.LoadFromAssemblyName(reference).GetName();
+            if (resolved.Version < reference.Version) return false;
+        }
         var abi = metadata.LoadFromAssemblyName(typeof(ICapabilityModuleInvoker).Assembly.GetName())
             .GetType(typeof(ICapabilityModuleInvoker).FullName!, throwOnError: true)!;
         var type = module.GetType(entryPoint, throwOnError: false, ignoreCase: false);
         return type is { IsPublic: true, IsAbstract: false, ContainsGenericParameters: false }
+            && type.Assembly == module && string.Equals(type.FullName, entryPoint, StringComparison.Ordinal)
             && abi.IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null;
     }
 

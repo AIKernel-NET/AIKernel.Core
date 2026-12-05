@@ -5,7 +5,7 @@ namespace Samples.Capabilities.Scenes;
 
 public sealed partial class ReferenceScene
 {
-    private sealed record Lease(string Owner, ScenePerformanceLease Receipt, ImmutableDictionary<string, SceneControlValue> Frame);
+    private sealed record Lease(string Owner, ScenePerformanceLease Receipt, ImmutableHashSet<string> Granted, ImmutableDictionary<string, SceneControlValue> Frame);
     private readonly Dictionary<string, Lease> leases = new(StringComparer.Ordinal);
     private static bool ValidDuration(TimeSpan duration) => duration > TimeSpan.Zero && duration <= TimeSpan.FromHours(1);
 
@@ -49,14 +49,16 @@ public sealed partial class ReferenceScene
             if (leases.Values.Any(l => l.Receipt.Target == target && l.Receipt.Channels.Intersect(channels).Any()))
                 return Fail<ScenePerformanceLease>(SceneFailure.Conflict);
             var receipt = new ScenePerformanceLease(Id(), target, channels.ToImmutableArray(), clock.GetUtcNow() + duration);
-            return SetFrame(new(owner, receipt, ImmutableDictionary<string, SceneControlValue>.Empty), values, cancellationToken);
+            return SetFrame(new(owner, receipt, receipt.Channels.ToImmutableHashSet(StringComparer.Ordinal), ImmutableDictionary<string, SceneControlValue>.Empty), values, cancellationToken);
         });
 
     private SceneResult<ScenePerformanceLease> SetFrame(Lease lease, IReadOnlyList<SceneControlValue> values, CancellationToken token)
     {
-        if (values is null || values.Any(v => !Valid(v) || !lease.Receipt.Channels.Contains(v.Name))
+        if (values is null || values.Any(v => !Valid(v) || !lease.Granted.Contains(v.Name))
             || values.Select(v => v.Name).Distinct(StringComparer.Ordinal).Count() != values.Count)
             return Fail<ScenePerformanceLease>(SceneFailure.InvalidInput);
+        if (values.Any(v => !lease.Receipt.Channels.Contains(v.Name)))
+            return Fail<ScenePerformanceLease>(SceneFailure.Conflict);
         token.ThrowIfCancellationRequested();
         leases[lease.Receipt.LeaseId] = lease with
         {

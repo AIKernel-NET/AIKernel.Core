@@ -11,18 +11,21 @@ namespace AIKernel.Core.CapabilityLifecycle.Tests;
 
 public sealed class LifecycleTests
 {
-    private readonly byte[] image = File.ReadAllBytes(typeof(TextDigestInvoker).Assembly.Location);
+    private readonly byte[] image;
     private readonly CapabilityRegistration registration;
     private readonly byte[] rom;
     private readonly Dictionary<string, string> metadata = new();
     private readonly CapabilityInvocationRequest request = new("call", "digest", "text.sha256",
         new Dictionary<string, string> { ["text"] = "abc" }, null, "replay", new Dictionary<string, string>());
 
-    public LifecycleTests()
+    public LifecycleTests() : this(typeof(TextDigestInvoker)) { }
+
+    private LifecycleTests(Type entry)
     {
+        image = File.ReadAllBytes(entry.Assembly.Location);
         string hash = Convert.ToHexStringLower(SHA256.HashData(image));
         var descriptor = new CapabilityModuleDescriptor("digest", "Text digest", CapabilityModuleKind.ManagedAssembly,
-            CapabilityInvocationMode.AssemblyReference, "1", typeof(TextDigestInvoker).FullName, "digest.dll", hash,
+            CapabilityInvocationMode.AssemblyReference, "1", entry.FullName, "digest.dll", hash,
             ["text.sha256"], ["run"], metadata);
         rom = JsonSerializer.SerializeToUtf8Bytes(descriptor);
         var uri = new Uri("https://example.org/catalog");
@@ -162,6 +165,28 @@ public sealed class LifecycleTests
         Assert.True((await running).Succeeded);
         Success(await host.DeactivateAsync(active.ActivationId, TestContext.Current.CancellationToken));
         Assert.True(host.TryDetach("mount"));
+    }
+
+    [Fact]
+    public async Task VerifierRefusesExistingTypeWithWrongAbiBeforeActivation()
+    {
+        var fixture = new LifecycleTests(typeof(LifecycleTests));
+        var host = fixture.Host();
+        var token = TestContext.Current.CancellationToken;
+        var registered = Success(await host.RegisterAsync(fixture.registration, token));
+        Assert.Equal(CapabilityLifecycleError.Unsupported, Error(await host.VerifyAsync(registered.RegistrationId, token)));
+    }
+
+    [Fact]
+    public async Task CleanupFailurePreservesCompletedResult()
+    {
+        var fixture = new LifecycleTests(typeof(CleanupFailureModule));
+        var host = fixture.Host();
+        await fixture.Activate(host);
+        var result = await host.InvokeAsync(fixture.request, TestContext.Current.CancellationToken);
+        Assert.True(result.Succeeded);
+        Assert.Equal("complete", result.OutputHash);
+        Assert.Equal("true", result.Metadata["host.cleanup_failed"]);
     }
 
     [Fact]

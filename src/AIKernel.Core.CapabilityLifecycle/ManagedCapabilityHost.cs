@@ -204,18 +204,30 @@ public sealed class ManagedCapabilityHost : ICapabilityLifecycle, ICapabilityMod
             if (!authorize(descriptor, request)) return Failure(request, "POLICY_DENIED");
             cancellationToken.ThrowIfCancellationRequested();
             var invoker = binding.CreateInvoker();
+            CapabilityInvocationResult result;
+            bool cleanupFailed = false;
             try
             {
-                var result = await invoker.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
-                if (result?.InvocationId != request.InvocationId || result.CapabilityId != request.CapabilityId)
-                    return Failure(request, "INVALID_MODULE_RESULT");
-                return result;
+                var output = await invoker.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
+                result = output?.InvocationId == request.InvocationId && output.CapabilityId == request.CapabilityId
+                    ? output : Failure(request, "INVALID_MODULE_RESULT");
             }
             finally
             {
-                if (invoker is IAsyncDisposable asyncDisposable) await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-                else if (invoker is IDisposable disposable) disposable.Dispose();
+                try
+                {
+                    if (invoker is IAsyncDisposable asyncDisposable) await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                    else if (invoker is IDisposable disposable) disposable.Dispose();
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { cleanupFailed = true; }
             }
+            if (cleanupFailed)
+            {
+                // A completed operation may have side effects; never turn cleanup into a retryable invocation failure.
+                result = result with { Metadata = (result.Metadata ?? ImmutableDictionary<string, string>.Empty).ToImmutableDictionary(StringComparer.Ordinal)
+                    .SetItem("host.cleanup_failed", "true") };
+            }
+            return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Failure(request, "CAPABILITY_EXECUTION_FAILED"); }

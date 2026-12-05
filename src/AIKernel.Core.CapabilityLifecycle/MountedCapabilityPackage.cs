@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
+using System.Reflection;
+using AIKernel.Abstractions.Capabilities;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AIKernel.Contracts.CapabilityLifecycle;
@@ -99,23 +99,30 @@ public sealed class MountedCapabilityPackage
             using var json = JsonDocument.Parse(rom, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (!JsonElement.DeepEquals(json.RootElement, JsonSerializer.SerializeToElement(descriptor)))
                 return CapabilityLifecycleError.InvalidDeclaration;
-            // Inspect CLI metadata only. Do not load an assembly into the runtime during verification.
-            using var pe = new PEReader(new MemoryStream(image, writable: false));
-            if (!pe.HasMetadata) return CapabilityLifecycleError.Unsupported;
-            var reader = pe.GetMetadataReader();
-            if (!reader.IsAssembly) return CapabilityLifecycleError.Unsupported;
-            foreach (var handle in reader.TypeDefinitions)
-            {
-                var type = reader.GetTypeDefinition(handle);
-                var ns = reader.GetString(type.Namespace);
-                var name = reader.GetString(type.Name);
-                if ((ns.Length == 0 ? name : ns + "." + name) == descriptor.EntryPoint)
-                    return null;
-            }
-            return CapabilityLifecycleError.Unsupported;
+            return IsCompatible(image, descriptor.EntryPoint) ? null : CapabilityLifecycleError.Unsupported;
         }
         catch (JsonException) { return CapabilityLifecycleError.InvalidDeclaration; }
-        catch (BadImageFormatException) { return CapabilityLifecycleError.Unsupported; }
+        catch (Exception e) when (e is BadImageFormatException or TypeLoadException or FileNotFoundException
+            or FileLoadException or AmbiguousMatchException) { return CapabilityLifecycleError.Unsupported; }
+    }
+
+    private static bool IsCompatible(byte[] image, string entryPoint)
+    {
+        // Only the host dependency graph is eligible. MetadataLoadContext reads metadata without running module code.
+        var platform = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? "").Split(
+            Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        var loaded = System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies
+            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location)).Select(a => a.Location);
+        var paths = platform.Concat(loaded).Distinct(OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        using var metadata = new MetadataLoadContext(new PathAssemblyResolver(paths), typeof(object).Assembly.GetName().Name);
+        var module = metadata.LoadFromByteArray(image);
+        foreach (var reference in module.GetReferencedAssemblies()) metadata.LoadFromAssemblyName(reference);
+        var abi = metadata.LoadFromAssemblyName(typeof(ICapabilityModuleInvoker).Assembly.GetName())
+            .GetType(typeof(ICapabilityModuleInvoker).FullName!, throwOnError: true)!;
+        var type = module.GetType(entryPoint, throwOnError: false, ignoreCase: false);
+        return type is { IsPublic: true, IsAbstract: false, ContainsGenericParameters: false }
+            && abi.IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null;
     }
 
     internal Stream OpenImage(CapabilityRegistration d) => new MemoryStream(files[d.ImplementationPath], writable: false);

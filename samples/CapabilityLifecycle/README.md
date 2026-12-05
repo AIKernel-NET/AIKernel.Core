@@ -1,20 +1,26 @@
 # Capability reference implementation for .NET 10
 
-The frozen public contract **source** is AIKernel.NET commit
+Use the matching AIKernel.NET and AIKernel.Core development revisions for the 0.4.0 candidate.
+The original lifecycle methods remain as fixed in
 [69e5d0d](https://github.com/AIKernel-NET/AIKernel.NET/commit/69e5d0d20fb309cbc717d75fbf882dede309c318).
-This solution consumes its 0.4.0 packages. While publication is pending, build the contract packages
-from that commit in a separate checkout. In PowerShell, starting at the AIKernel.Core repository root:
+The 0.4.0 foundation and the optional read-only frame contract are needed to build this revision.
+From the Core checkout in PowerShell, with .NET 10 and a sibling AIKernel.NET checkout:
 
 ```powershell
 $contracts = '../AIKernel.NET/src'
 $feed = Join-Path (Get-Location) 'artifacts/capability-contract-feed'
-foreach ($domain in 'PackageManagement','CapabilityLifecycle','SceneControl') {
-  dotnet pack "$contracts/AIKernel.Contracts.$domain" -c Release -o $feed
-  if ($LASTEXITCODE -ne 0) { throw "Could not pack $domain" }
+foreach ($id in 'AIKernel.Enums','AIKernel.Dtos','AIKernel.Abstractions','AIKernel.Contracts.PackageManagement','AIKernel.Contracts.SceneControl','AIKernel.Contracts.CapabilityLifecycle') {
+    dotnet pack "$contracts/$id/$id.csproj" -c Release -p:GeneratePackageOnBuild=false -o $feed
+    if ($LASTEXITCODE) { throw "Could not pack $id" }
 }
 dotnet restore samples/CapabilityLifecycle/CapabilityLifecycle.slnx "-p:RestoreAdditionalProjectSources=$feed"
 dotnet test samples/CapabilityLifecycle/CapabilityLifecycle.slnx -c Release --no-restore
+dotnet pack src/AIKernel.Core.CapabilityLifecycle -c Release --no-build --no-restore -o $feed
 ```
+
+For a clean consumer test, run [test-packages.ps1](test-packages.ps1) with the candidate feed,
+a local directory of third-party dependency packages and an unused work directory. The test
+uses an empty cache and restores AIKernel packages exclusively from the candidate feed.
 
 - **Lifecycle.** Use the host in [AIKernel.Core.CapabilityLifecycle](../../src/AIKernel.Core.CapabilityLifecycle/README.md)
   with an operator-approved mount. It implements the six operations of `ICapabilityLifecycle` and the

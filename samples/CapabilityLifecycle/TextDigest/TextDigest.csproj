@@ -4,6 +4,6 @@
     <UseAIKernelContractSource>false</UseAIKernelContractSource>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.4.0]" />
   </ItemGroup>
 </Project>

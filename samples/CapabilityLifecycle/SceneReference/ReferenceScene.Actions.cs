@@ -8,6 +8,7 @@ public sealed partial class ReferenceScene
     private readonly Dictionary<string, SceneAction> actions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScenePlayback> playbacks = new(StringComparer.Ordinal);
     private ScenePlayback? running;
+    private ImmutableHashSet<string> playbackModels = ImmutableHashSet<string>.Empty;
     private CancellationTokenSource? timer;
 
     public ValueTask<SceneResult<SceneAction>> SaveAsync(string sceneId, string actionId, string? expectedRevision,
@@ -63,6 +64,7 @@ public sealed partial class ReferenceScene
             switch (step)
             {
                 case SceneActionStep.Apply apply:
+                    if (apply.Duration < TimeSpan.Zero) throw new InvalidDataException();
                     if (apply.Duration != TimeSpan.Zero) throw new NotSupportedException();
                     if (apply.Changes is not { Count: > 0 } || apply.Changes.Any(c => c is null || !Valid(c.Value)
                         || (c.ModelId is not null && Model(c.ModelId) is null))
@@ -126,9 +128,18 @@ public sealed partial class ReferenceScene
             Commit(preset.Snapshot);
             return Ok(Publish(playback with { Status = ScenePlaybackStatus.Completed }));
         }
+        var steps = ((SceneActionDefinition.Script)action.Definition).Steps;
+        playbackModels = Flatten(steps, ImmutableArray<int>.Empty)
+            .SelectMany(item => item.Step switch
+            {
+                SceneActionStep.Apply apply => apply.Changes,
+                SceneActionStep.Parallel parallel => parallel.Steps.Cast<SceneActionStep.Apply>().SelectMany(a => a.Changes),
+                _ => Enumerable.Empty<SceneControlChange>()
+            })
+            .Select(change => change.ModelId).OfType<string>().ToImmutableHashSet(StringComparer.Ordinal);
         var source = new CancellationTokenSource();
         timer = source;
-        _ = RunAsync(playback, ((SceneActionDefinition.Script)action.Definition).Steps, source);
+        _ = RunAsync(playback, steps, source);
         return Ok(playbacks[playback.PlaybackId]);
     });
 

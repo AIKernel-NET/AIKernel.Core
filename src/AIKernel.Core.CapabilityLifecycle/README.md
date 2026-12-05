@@ -27,3 +27,9 @@ signature policy and package publication are independent operations.
 
 The executable example and its acceptance tests use UTF-8 text hashing and a real managed DLL.
 See the [source and Windows build instructions](https://github.com/AIKernel-NET/AIKernel.Core/tree/dev/samples/CapabilityLifecycle).
+
+The same host must own the authoritative mount table and capability host. Serialize activation
+and unmount for each mount. Before removing any VFS backing state, call `TryDetach` under that
+authority and refuse unmount if it returns false. Keep the installed snapshot available if VFS
+removal fails; reattach it before accepting new registrations. Independent, uncoordinated mount
+tables cannot enforce this lifetime. The reference uses in-process snapshots only.

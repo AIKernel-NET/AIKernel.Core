@@ -95,7 +95,12 @@ public sealed class SceneAcceptanceTests
         owner = "operator-A";
         Yes(await host.ApplyAsync(lease.LeaseId, [Value("mouth", 2)], Token));
         Yes(await host.ApplyAsync(snapshot.Version, [new(id, Value("face", 3))], Token));
-        Assert.Equal("mouth", Yes(await host.ReadFrameAsync(id, Token)).Single().Name);
+        IScenePerformanceFrameReader renderer = host;
+        Assert.Equal(SceneFailure.Conflict, No(await host.ApplyAsync(lease.LeaseId,
+            [Value("face", 9), Value("mouth", 9)], Token)));
+        var remaining = Assert.Single(Yes(await renderer.ReadFrameAsync(id, Token)));
+        Assert.Equal("mouth", remaining.Name);
+        Assert.Equal(2, remaining.Value.GetInt32());
         Assert.Single(Yes(await host.RenewAsync(lease.LeaseId, duration, Token)).Channels);
         clock.Now += duration;
         Assert.Empty(Yes(await host.ReadFrameAsync(id, Token)));
@@ -120,6 +125,27 @@ public sealed class SceneAcceptanceTests
         Assert.Equal(ScenePlaybackStatus.Stopped, Yes(await host.StopAsync(playing.PlaybackId, Token)).Status);
         Assert.Equal(ScenePlaybackStatus.Stopped, Yes(await ((ISceneActionCapability)host).GetAsync(playing.PlaybackId, Token)).Status);
         Assert.Equal(rev, (await Current()).Version);
+    }
+
+    [Fact]
+    public async Task OnlyReferencedModelsArePinnedDuringPlayback()
+    {
+        var first = Yes(await host.ImportAsync((await Current()).Version, Asset, "actor", Token));
+        var added = Yes(await host.ImportAsync(first.Version, Asset, "other", Token));
+        var actor = first.Models.Single().ModelId;
+        var apply = new SceneActionStep.Apply([new(actor, Value("x", 1))], TimeSpan.Zero);
+        Assert.Equal(SceneFailure.InvalidInput, No(await host.SaveAsync("scene", "bad", null, "bad",
+            new SceneActionDefinition.Script([apply with { Duration = TimeSpan.FromSeconds(-1) }]), Token)));
+        var cue = Yes(await host.SaveAsync("scene", "cue", null, "cue", new SceneActionDefinition.Script(
+            [new SceneActionStep.Wait(TimeSpan.FromMinutes(1)), apply]), Token));
+        var play = Yes(await host.PlayAsync(added.Version, "cue", cue.Revision, false, Token));
+        try
+        {
+            Assert.Equal(SceneFailure.NotFound, No(await host.RemoveAsync(added.Version, "missing", Token)));
+            Assert.Equal(SceneFailure.Conflict, No(await host.RemoveAsync(added.Version, actor, Token)));
+            Yes(await host.RemoveAsync(added.Version, added.Models.Last().ModelId, Token));
+        }
+        finally { Yes(await host.StopAsync(play.PlaybackId, Token)); }
     }
 
     [Fact]

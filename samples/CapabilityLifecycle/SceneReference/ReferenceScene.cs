@@ -4,7 +4,7 @@ using AIKernel.Contracts.SceneControl;
 namespace Samples.Capabilities.Scenes;
 
 /// <summary>One in-process scene. The host supplies its authorized caller context, installed assets and control schema.</summary>
-public sealed partial class ReferenceScene : ISceneControlCapability, IScenePerformanceCapability, ISceneActionCapability
+public sealed partial class ReferenceScene : ISceneControlCapability, IScenePerformanceCapability, ISceneActionCapability, IScenePerformanceFrameReader
 {
     private readonly object gate = new();
     private readonly Func<string?> caller;
@@ -107,7 +107,9 @@ public sealed partial class ReferenceScene : ISceneControlCapability, IScenePerf
         CancellationToken cancellationToken = default) => Access(cancellationToken, _ => Edit(expected, () =>
         {
             PruneExpired();
-            if (leases.Values.Any(l => l.Receipt.Target.ModelId == modelId) || running?.Status == ScenePlaybackStatus.Running)
+            if (Model(modelId) is null) return Fail<SceneSnapshot>(SceneFailure.NotFound);
+            if (leases.Values.Any(l => l.Receipt.Target.ModelId == modelId)
+                || (running?.Status == ScenePlaybackStatus.Running && playbackModels.Contains(modelId)))
                 return Fail<SceneSnapshot>(SceneFailure.Conflict);
             return UpdateModel(modelId, _ => null);
         }));

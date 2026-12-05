@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageVersion>0.3.0</PackageVersion>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageVersion>0.4.0</PackageVersion>
     <Version>$(PackageVersion)</Version>
-    <FileVersion>0.3.0.0</FileVersion>
+    <AssemblyVersion>0.4.0.0</AssemblyVersion>
+    <FileVersion>0.4.0.0</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <PackageReleaseNotes>Aligns the AIKernel shared-contract dependencies and YamlDotNet for .NET 10 test projects.</PackageReleaseNotes>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -34,9 +35,9 @@ JA: .NET 10 のテストプロジェクト向けに AIKernel 0.3.0 系の依存�
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0.1]" />
-    <PackageReference Include="AIKernel.Dtos" Version="[0.3.0.1]" />
-    <PackageReference Include="AIKernel.Enums" Version="[0.3.0.1]" />
+    <PackageReference Include="AIKernel.Abstractions" Version="$(AIKernelContractPackageVersion)" />
+    <PackageReference Include="AIKernel.Dtos" Version="$(AIKernelContractPackageVersion)" />
+    <PackageReference Include="AIKernel.Enums" Version="$(AIKernelContractPackageVersion)" />
     <PackageReference Include="YamlDotNet" Version="18.0.0" />
   </ItemGroup>
 

@@ -78,7 +78,7 @@ public sealed class CtgTrajectoryGateEvaluator : ITrajectoryGate
         var metadata = CreateMetadata(request.Metadata);
         var rejectReasons = CreateRejectReasons(steps, request.CanonReferences, metadata);
 
-        var trace = _traceBuilder.BuildGovernanceTrace(
+        var trace = _traceBuilder.BuildTraceWithEvidence(
             steps,
             request.Trajectory ?? new TrajectoryGateInput(),
             decisionKind,
@@ -86,7 +86,8 @@ public sealed class CtgTrajectoryGateEvaluator : ITrajectoryGate
             rejectReasons,
             request.CanonReferences ?? [],
             request.TraceId,
-            metadata);
+            metadata,
+            request.EvidenceHashes);
 
         return new TrajectoryGateResult
         {

@@ -1,10 +1,10 @@
-# Capability reference implementation for .NET 10
+# Capability reference implementation for .NET 11
 
 Use the matching AIKernel.NET and AIKernel.Core development revisions for the 0.4.0 candidate.
 The original lifecycle methods remain as fixed in
 [69e5d0d](https://github.com/AIKernel-NET/AIKernel.NET/commit/69e5d0d20fb309cbc717d75fbf882dede309c318).
 The 0.4.0 foundation and the optional read-only frame contract are needed to build this revision.
-From the Core checkout in PowerShell, with .NET 10 and a sibling AIKernel.NET checkout:
+From the Core checkout in PowerShell, with .NET 11 and a sibling AIKernel.NET checkout:
 
 ```powershell
 $contracts = '../AIKernel.NET/src'

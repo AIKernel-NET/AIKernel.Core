@@ -27,7 +27,7 @@ public abstract class MemoryFileProviderContractTests
 
         // Assert
         Assert.NotNull(session);
-        Assert.IsAssignableFrom<IVfsSessionHandle>(session);
+        Assert.IsAssignableFrom<IVfsSession>(session);
         Assert.False(string.IsNullOrWhiteSpace(session.SessionId));
     }
 

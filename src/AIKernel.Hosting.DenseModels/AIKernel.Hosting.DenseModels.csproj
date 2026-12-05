@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <PackageVersion>0.3.2-preview.1</PackageVersion>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageVersion>0.4.0</PackageVersion>
     <Version>$(PackageVersion)</Version>
+    <AssemblyVersion>0.4.0.0</AssemblyVersion>
+    <FileVersion>0.4.0.0</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
-    <AssemblyVersion>0.3.1.0</AssemblyVersion>
-    <FileVersion>0.3.1.0</FileVersion>
     <PackageValidationBaselineVersion />
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>aikernel-logo128x128.png</PackageIcon>
@@ -13,7 +14,7 @@
     <PackageReleaseNotes>Admits locally imported SafeTensors models through the configured memory budgets and original architecture graph.</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AIKernel.Hosting" Version="[0.3.1.1]" />
+    <ProjectReference Include="../AIKernel.Hosting/AIKernel.Hosting.csproj" />
     <ProjectReference Include="../AIKernel.Kernel/AIKernel.Kernel.csproj" />
     <InternalsVisibleTo Include="AIKernel.Hosting.DenseModels.Tests" />
     <None Update="README.md" Pack="true" PackagePath="/" />

@@ -2,6 +2,14 @@
 
 [日本語](RELEASE_NOTES-ja.md)
 
+## 0.4.0 release candidate
+
+0.4.0 targets .NET 11. A separate 0.3.x transition release on its existing framework will mark the old VFS interface obsolete before the migration period. Publication dates are pending.
+
+A dependency back-edge rejects ROM assembly. Chat turn canonical JSON preserves null actor and body fields, as in the public 0.3.x implementation. Earlier development snapshots encoded null as an empty string, changing the semantic hash for those turns and any dependent chain links.
+
+The VFS provider and Kernel session factories now return `Task<IVfsSession>`. This breaks source and binary compatibility with the 0.3.x `Task<IVfsSessionHandle>` return type. Update providers and consumers together, then rebuild. Consumers that need the old ABI can stay on the published 0.3.x series. [Migration notes](https://github.com/AIKernel-NET/AIKernel.NET/blob/dev/src/FoundationPackages-0.4.0.md)
+
 ## AIKernel.Kernel 0.3.0.1
 
 - The GGUF loader and GgufModelInspector reject invalid alignment metadata, overlapping tensor ranges, unexpected gaps before or between tensors, and nonzero padding between tensors or at the end of the file. They also reject excess trailing bytes and files with no tensors, including vocabulary-only GGUFs.

@@ -14,13 +14,17 @@ public sealed class HistoryRomStoreTests
     public async Task AStoreWithoutDeleteCannotLeaveAnUnregisteredFileBehind()
     {
         await using var session = new AppendOnlySession();
+        var method = typeof(HistoryRomStore).GetMethods().Single(m => m.Name == nameof(HistoryRomStore.SaveHistoryAsRomAsync));
+        var requiredSession = method.GetParameters()[0].ParameterType;
+        Assert.Equal(typeof(IVfsSession), requiredSession);
+        Assert.False(requiredSession.IsInstanceOfType(session));
         var store = CreateStore(new HistoryRomRegistry());
-        var result = await store.SaveHistoryAsRomAsync(session, "agent", "demo", Records, GeneratedAt);
-        Assert.True(result.IsFailure);
+        Assert.Throws<ArgumentException>(() => method.Invoke(store,
+            [session, "agent", "demo", Records, GeneratedAt, "conversation", "1", null]));
         Assert.Equal(0, session.Writes);
     }
 
-    private sealed class AppendOnlySession : IReadableVfsSession, IWritableVfsSession
+    private sealed class AppendOnlySession : IReadableVfsSession, IWritableVfsSession, IAsyncDisposable
     {
         public string SessionId => "append-only";
         public int Writes { get; private set; }
@@ -228,7 +232,7 @@ public sealed class HistoryRomStoreTests
                     new Sha256SemanticHasher()),
                 KernelClock.Replay(DateTimeOffset.UnixEpoch)));
 
-    private static async Task<IVfsSessionHandle> OpenSessionAsync()
+    private static async Task<IVfsSession> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions

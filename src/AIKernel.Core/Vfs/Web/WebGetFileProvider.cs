@@ -222,7 +222,7 @@ public sealed class WebGetFileProvider : FileProviderBase
         /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileProvider.GetDirectoryAsync']/summary" />
         public Task<IVfsDirectory> GetDirectoryAsync(string path)
         {
-            throw new DirectoryNotFoundException(
+            throw new NotSupportedException(
                 "WebGetFileProvider does not expose directory enumeration.");
         }
 

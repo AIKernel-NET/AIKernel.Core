@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsPackable>false</IsPackable><GenerateDocumentationFile>false</GenerateDocumentationFile></PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable><GenerateDocumentationFile>false</GenerateDocumentationFile></PropertyGroup>
   <ItemGroup><PackageReference Include="AIKernel.Contracts.SceneControl" Version="[0.4.0]" /></ItemGroup>
 </Project>

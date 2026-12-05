@@ -2,6 +2,14 @@
 
 [English](RELEASE_NOTES.md)
 
+## 0.4.0 公開候補
+
+0.4.0は.NET 11を対象とします。先行する0.3.xの移行版で旧VFS契約にObsolete属性を付け、移行案内期間を設けます。0.3.xの対象フレームワークは従来どおりで、公開時期は未定です。
+
+ROM依存に循環がある場合は組み立てを拒否します。チャット正規化では正式0.3.xと同様、actorとbodyのnullをJSONのnullとして保存します。旧devで空文字に変換されたターンと、それに続くハッシュ鎖は値が変わり得ます。
+
+VFS の Provider と Kernel のセッション生成は `Task<IVfsSession>` を返します。0.3.x の `Task<IVfsSessionHandle>` からの破壊的変更です。移行時は Provider と利用側を併せて更新し、再ビルドしてください。旧契約を使う利用者は公開済みの 0.3.x に留まれます。[移行メモ](https://github.com/AIKernel-NET/AIKernel.NET/blob/dev/src/FoundationPackages-0.4.0.md)
+
 ## AIKernel.Kernel 0.3.0.1
 
 - GGUFローダーと GgufModelInspector は、不正なアライメント、テンソル範囲の重なり、先頭やテンソル間の余分な隙間、テンソル間や末尾の非ゼロパディングを拒否します。末尾の余分なデータと、語彙だけのGGUFを含むテンソル0件のファイルも拒否します。

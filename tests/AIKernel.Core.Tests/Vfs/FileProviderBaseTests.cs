@@ -32,7 +32,7 @@ public sealed class FileProviderBaseTests
         {
         }
 
-        protected override Task<IVfsSessionHandle> OpenSessionCoreAsync(string sessionId)
+        protected override Task<IVfsSession> OpenSessionCoreAsync(string sessionId)
         {
             throw new InvalidOperationException("This test provider does not open sessions.");
         }

@@ -87,7 +87,7 @@ public sealed class VfsQueryValidationTests
         }
     }
 
-    private static async Task<IVfsSessionHandle> OpenSessionAsync()
+    private static async Task<IVfsSession> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions

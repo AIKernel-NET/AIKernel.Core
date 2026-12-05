@@ -112,7 +112,12 @@ public sealed class ContextAssembler : IContextAssembler
             state.AddEdge(new RomContextEdge(parentRomId, romId, relationKind));
         }
 
-        if (state.IsLoaded(romId) || state.IsLoading(romId))
+        if (state.IsLoading(romId))
+        {
+            throw new ContextAssemblyException($"ROM dependency cycle detected. RomId='{romId.Value}'.");
+        }
+
+        if (state.IsLoaded(romId))
         {
             return;
         }

@@ -27,7 +27,7 @@ $tests = XmlPath "$root/tests/AIKernel.Core.CapabilityLifecycle.Tests"
 $sample = XmlPath $PSScriptRoot
 @"
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><IsPackable>false</IsPackable></PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AIKernel.Core.CapabilityLifecycle" Version="[0.4.0]" />
     <PackageReference Include="AIKernel.Contracts.SceneControl" Version="[0.4.0]" />

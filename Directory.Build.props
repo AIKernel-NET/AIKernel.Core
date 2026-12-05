@@ -17,7 +17,7 @@
     <FileVersion>$(StablePackageVersion)</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(UseLocalPackageVersion)' == 'true'">[$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)]</AIKernelContractPackageVersion>
-    <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == ''">[0.3.0.1]</AIKernelContractPackageVersion>
+    <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == ''">[0.4.0]</AIKernelContractPackageVersion>
     <AIKernelProviderPackageVersion Condition="'$(AIKernelProviderPackageVersion)' == '' and '$(UseLocalPackageVersion)' == 'true'">$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)</AIKernelProviderPackageVersion>
     <AIKernelProviderPackageVersion Condition="'$(AIKernelProviderPackageVersion)' == ''">$(StablePackageVersion)</AIKernelProviderPackageVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

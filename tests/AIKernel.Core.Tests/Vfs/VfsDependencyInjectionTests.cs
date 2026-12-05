@@ -31,10 +31,9 @@ public sealed class VfsDependencyInjectionTests
         }, client);
         await using var handle = await provider.OpenSessionAsync(new Credentials());
         var reader = Assert.IsAssignableFrom<IReadableVfsSession>(handle);
-        Assert.False(handle is IWritableVfsSession);
-        Assert.False(handle is IDeletableVfsSession);
-        Assert.False(handle is INavigableVfsSession);
-        Assert.False(handle is IQueryableVfsSession);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handle.WriteFileAsync("record.txt", [1]));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handle.DeleteAsync("record.txt"));
+        Assert.Empty(handler.Methods);
         var invoker = new VfsInvoker([provider]);
         var list = await invoker.InvokeAsync(new CapabilityInvocationRequest(
             "list-web", "aikernel.vfs", "vfs.list", new Dictionary<string, string> { ["path"] = "folder" },
@@ -42,21 +41,30 @@ public sealed class VfsDependencyInjectionTests
         Assert.False(list.Succeeded);
         Assert.Equal("VFS_UNSUPPORTED_OPERATION", list.ErrorCode);
         Assert.Empty(handler.Methods);
-        var file = await reader.ReadReadableFileAsync("record.txt", TestContext.Current.CancellationToken);
+        var file = await reader.ReadReadableFileAsync("record.txt");
         Assert.Equal("record", await file.ReadAsTextAsync());
         Assert.Equal(new[] { HttpMethod.Get }, handler.Methods);
     }
 
     [Fact]
-    public async Task LocalProviderDefaultSessionHasReadButNoMutationCapabilities()
+    public async Task ReadOnlyLocalSessionRejectsMutationWithoutChangingFiles()
     {
-        var options = new LocalFileProviderOptions { RootPath = Path.GetTempPath(), CredentialValidator = _ => true };
-        await using var handle = await new LocalFileProvider(options).OpenSessionAsync(new Credentials());
-        Assert.IsAssignableFrom<IReadableVfsSession>(handle);
-        Assert.IsAssignableFrom<INavigableVfsSession>(handle);
-        Assert.IsAssignableFrom<IQueryableVfsSession>(handle);
-        Assert.False(handle is IWritableVfsSession);
-        Assert.False(handle is IDeletableVfsSession);
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(root.FullName, "record.txt");
+            var token = TestContext.Current.CancellationToken;
+            await File.WriteAllTextAsync(path, "original", token);
+            var options = new LocalFileProviderOptions { RootPath = root.FullName, CredentialValidator = _ => true };
+            await using var session = await new LocalFileProvider(options).OpenSessionAsync(new Credentials());
+            Assert.Equal("original", await (await session.ReadFileAsync("record.txt")).ReadAsTextAsync());
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => session.WriteFileAsync("new.txt", [1]));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => session.WriteFileAsync("record.txt", [2]));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => session.DeleteAsync("record.txt"));
+            Assert.Equal("original", await File.ReadAllTextAsync(path, token));
+            Assert.Equal(new[] { path }, Directory.GetFiles(root.FullName));
+        }
+        finally { root.Delete(recursive: true); }
     }
 
     private sealed class RecordingHandler : HttpMessageHandler

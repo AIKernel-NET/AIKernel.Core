@@ -27,7 +27,7 @@ public sealed class KernelVfsSessionFactory : IKernelVfsSessionFactory
     /// <summary>[EN] Documents this public package API member. [JA] OpenSessionAsync を取得します。</summary>
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Kernel.KernelVfsSessionFactory.OpenSessionAsync']/summary" />
     /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Kernel.KernelVfsSessionFactory.OpenSessionAsync']/summary" />
-    public async Task<IVfsSessionHandle> OpenSessionAsync(
+    public async Task<IVfsSession> OpenSessionAsync(
         KernelRequest request,
         CancellationToken cancellationToken = default)
     {

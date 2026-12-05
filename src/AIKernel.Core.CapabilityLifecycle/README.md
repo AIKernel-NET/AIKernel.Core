@@ -1,6 +1,6 @@
 # Managed capability lifecycle
 
-A trusted .NET 10 host can use `ManagedCapabilityHost` through the frozen
+A trusted .NET 11 host can use `ManagedCapabilityHost` through the frozen
 `ICapabilityLifecycle` and `ICapabilityModuleInvoker` interfaces. Host administration
 accepts a previously verified VFS installation and a read-only snapshot of its
 approved declarations and bytes. Registering an invocation request cannot create a mount.

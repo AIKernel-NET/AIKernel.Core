@@ -139,14 +139,39 @@ public sealed class CtgGovernanceTraceBuilder
         IReadOnlyList<CanonReference>? canonReferences = null,
         string? traceId = null,
         IReadOnlyDictionary<string, string>? metadata = null)
+        => BuildTraceWithEvidence(steps, trajectoryInput, decisionKind, accepted, rejectReasons, canonReferences, traceId, metadata, null);
+
+    internal GovernanceTrace BuildTraceWithEvidence(
+        IReadOnlyList<StepGovernanceTrace> steps,
+        TrajectoryGateInput trajectoryInput,
+        TrajectoryGateDecisionKind decisionKind,
+        bool accepted,
+        IReadOnlyList<RejectReasonInfo>? rejectReasons,
+        IReadOnlyList<CanonReference>? canonReferences,
+        string? traceId,
+        IReadOnlyDictionary<string, string>? metadata,
+        GovernanceEvidenceHashes? evidenceHashes)
     {
         ArgumentNullException.ThrowIfNull(steps);
         ArgumentNullException.ThrowIfNull(trajectoryInput);
+
+        string? replayDigest = null;
+        if (evidenceHashes is not null)
+        {
+            ValidateSha256(evidenceHashes.RomHash);
+            ValidateSha256(evidenceHashes.StateHash);
+            ValidateSha256(evidenceHashes.ActionHash);
+            replayDigest = NormalizeReplayDigest(evidenceHashes.ReplayLogHash);
+        }
 
         var now = _clock.Now;
 
         return new GovernanceTrace
         {
+            RomHash = evidenceHashes?.RomHash,
+            StateHash = evidenceHashes?.StateHash,
+            ActionHash = evidenceHashes?.ActionHash,
+            ReplayLogHash = replayDigest,
             TraceId = traceId ?? string.Empty,
             Steps = steps,
             TrajectoryInput = trajectoryInput,
@@ -158,6 +183,26 @@ public sealed class CtgGovernanceTraceBuilder
             CompletedAt = now,
             Metadata = metadata ?? new Dictionary<string, string>(StringComparer.Ordinal)
         };
+    }
+
+    // ResultStep identities carry a domain prefix. Trace fields use lowercase SHA-256 hex.
+    private static string NormalizeReplayDigest(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        const string domain = "replay:sha256:";
+        var hex = value.StartsWith(domain, StringComparison.Ordinal) ? value[domain.Length..]
+            : value.StartsWith("sha256:", StringComparison.Ordinal) ? value[7..] : value;
+        if (hex.Length != 64 || hex.AsSpan().ContainsAnyExcept("0123456789abcdefABCDEF"))
+            throw new ArgumentException("Expected a SHA-256 replay reference.", nameof(value));
+        return hex.ToLowerInvariant();
+    }
+
+    private static void ValidateSha256(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var hex = value.StartsWith("sha256:", StringComparison.Ordinal) ? value.AsSpan(7) : value.AsSpan();
+        if (hex.Length != 64 || hex.ContainsAnyExcept("0123456789abcdefABCDEF"))
+            throw new ArgumentException("Expected a SHA-256 evidence reference.", nameof(value));
     }
 
     private static string GetMetadataValue(

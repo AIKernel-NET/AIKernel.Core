@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <UseAIKernelContractSource>false</UseAIKernelContractSource>
   </PropertyGroup>

@@ -8,6 +8,7 @@
     <_SharedContract Include="@(PackageReference->WithMetadataValue('Identity','AIKernel.Abstractions'))" />
     <_SharedContract Include="@(PackageReference->WithMetadataValue('Identity','AIKernel.Dtos'))" />
     <_SharedContract Include="@(PackageReference->WithMetadataValue('Identity','AIKernel.Enums'))" />
+    <_SharedContract Include="@(PackageReference->WithMetadataValue('Identity','AIKernel.Contracts.ProviderPlacement'))" />
     <PackageReference Remove="@(_SharedContract)" />
     <ProjectReference Include="@(_SharedContract->'$(AIKernelContractSourceRoot)/%(Identity)/%(Identity).csproj')" />
   </ItemGroup>

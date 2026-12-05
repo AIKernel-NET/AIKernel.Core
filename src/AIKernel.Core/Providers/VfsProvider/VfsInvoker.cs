@@ -146,7 +146,12 @@ public sealed class VfsInvoker : ICapabilityModuleInvoker
         IVfsSession session,
         string path)
     {
-        var directory = await session.GetDirectoryAsync(path).ConfigureAwait(false);
+        IVfsDirectory directory;
+        try { directory = await session.GetDirectoryAsync(path).ConfigureAwait(false); }
+        catch (NotSupportedException)
+        {
+            return Fail(request, metadata, "VFS_UNSUPPORTED_OPERATION", "This session does not support directory enumeration.");
+        }
         var entries = await directory.GetEntriesAsync().ConfigureAwait(false);
         var output = entries
             .OrderBy(x => x.Path, StringComparer.Ordinal)

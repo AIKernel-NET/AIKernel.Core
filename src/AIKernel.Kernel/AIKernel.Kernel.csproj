@@ -16,8 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" Condition="'$(UseReleasedCore)' != 'true'" />
-    <PackageReference Include="AIKernel.Core" Version="[0.3.0.1]" Condition="'$(UseReleasedCore)' == 'true'" />
+    <ProjectReference Include="..\AIKernel.Core\AIKernel.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -30,7 +29,12 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageVersion>0.4.0</PackageVersion>
+    <Version>$(PackageVersion)</Version>
+    <AssemblyVersion>0.4.0.0</AssemblyVersion>
+    <FileVersion>0.4.0.0</FileVersion>
+    <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -39,7 +43,6 @@
 
 JA: AIKernel.NET の Kernel Facade およびオーケストレーション層です。Core、Provider、Context、Governance、実行フローを統合された IKernel インターフェースで制御します。</Description>
     <Title>AIKernel.Kernel</Title>
-    <PackageVersion>0.3.1-preview.1</PackageVersion>
     <PackageIcon>aikernel-logo128x128.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

@@ -636,7 +636,7 @@ public sealed class DslRomTests
         Assert.Contains("rom/dsl", result.Error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<IVfsSessionHandle> OpenSessionAsync()
+    private static async Task<IVfsSession> OpenSessionAsync()
     {
         var provider = new MemoryFileProvider(
             new MemoryFileProviderOptions

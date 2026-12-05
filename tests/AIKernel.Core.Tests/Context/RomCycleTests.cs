@@ -38,7 +38,7 @@ public sealed class RomCycleTests
 
     private sealed class Loader(Dictionary<string, string[]> edges) : IRomLoader
     {
-        public Task<RomSnapshot> LoadAsync(IVfsSessionHandle session, string path, CancellationToken cancellationToken = default)
+        public Task<RomSnapshot> LoadAsync(IVfsSession session, string path, CancellationToken cancellationToken = default)
             => Task.FromResult(new RomSnapshot { RomId = new(path), SourcePath = path, Body = path, SecurityTags = ["public"],
                 Relations = [.. edges[path].Select(id => new RomRelationSnapshot(id, "dependency"))],
                 Signature = new("SHA256", "expected", "actual", true), LoadedAtUtc = DateTimeOffset.UnixEpoch,

@@ -45,6 +45,17 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
 
     private void ConfigureStorage(int? device, long gpuBudget, bool vulkan, CudaQ8Kernel? kernel, GgufMemoryOptions? memory)
     {
+        if (memory?.CudaPageBudgets is { } limits)
+        {
+            var tensors = Backings.ToArray();
+            var placement = memory.SelectFastestSingle
+                ? DenseDeviceSelection.Select(DenseDeviceSelection.ResidentPageBytes(tensors), limits, DenseDeviceSelection.MeasureCuda)
+                : limits;
+            var cuda = new PagedCudaMatrix(_file, tensors, memory, placement);
+            Device = cuda;
+            _pages = cuda.Pages;
+            return;
+        }
         if (memory is not null)
             _pages = memory.OpenDense(Backings, _file);
         if (device.HasValue)
@@ -124,6 +135,18 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     {
         var source = Resolve(tensor);
         if (_pages is null) QuantizedCpuMatrix.Row(_file, source, row, destination);
+        else if (Device is PagedCudaMatrix)
+        {
+            // Fetch just the selected embedding row; the tied output projection retains its GPU residency.
+            var bytes = System.Buffers.ArrayPool<byte>.Shared.Rent(tensor.RowBytes);
+            try
+            {
+                var rowBytes = bytes.AsSpan(0, tensor.RowBytes);
+                _pages.ReadDeviceEmbeddingRow(tensor, row, rowBytes);
+                source.Encoding.Decode(rowBytes, destination.AsSpan(0, tensor.Columns));
+            }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(bytes); }
+        }
         else _pages.VisitRow(tensor, row, bytes => source.Encoding.Decode(bytes, destination.AsSpan(0, tensor.Columns)));
     }
 
@@ -140,13 +163,16 @@ internal sealed class GgufDenseWeights : IDenseModelWeights
     }
 
     public void MultiplyDevice(ModelTensor tensor, float[] input, float[] output, CancellationToken token,
-        InferenceProfiler? profile, PreparedQ8Activation? prepared = null) =>
-        Device!.Multiply(Resolve(tensor), input, output, token, profile, prepared);
+        InferenceProfiler? profile, PreparedQ8Activation? prepared = null)
+    {
+        if (Device is PagedCudaMatrix paged) paged.MultiplyView(tensor, input, output, token);
+        else Device!.Multiply(Resolve(tensor), input, output, token, profile, prepared);
+    }
 
     public void Dispose()
     {
-        try { Device?.Dispose(); }
-        finally { try { _pages?.Dispose(); } finally { _file.Dispose(); } }
+        try { _pages?.Dispose(); }
+        finally { try { Device?.Dispose(); } finally { _file.Dispose(); } }
     }
 }
 

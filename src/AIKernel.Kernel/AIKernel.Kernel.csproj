@@ -20,10 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AIKernel.Abstractions" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="AIKernel.Dtos" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="AIKernel.Enums" Version="$(AIKernelContractPackageVersion)" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.8" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.4.0]" />
+    <PackageReference Include="AIKernel.Dtos" Version="[0.4.0]" />
+    <PackageReference Include="AIKernel.Enums" Version="[0.4.0]" />
     <PackageReference Include="Roslynator.Analyzers" Version="[5.0.1]" PrivateAssets="all" />
     <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />
   </ItemGroup>

@@ -3,6 +3,9 @@ namespace AIKernel.Kernel.Inference;
 /// <summary>CPU weight paging through AIKernel virtual memory. Budgets are decimal bytes.</summary>
 public record GgufMemoryOptions
 {
+    internal bool SelectFastestSingle { get; init; }
+    internal IReadOnlyDictionary<int, long>? CudaPageBudgets { get; init; }
+
     internal TensorPageStore OpenDense(IEnumerable<ModelTensor> tensors, GgufWeights file)
         => PagedWeightSetup.Open(tensors, this, file.BackingHandle);
 

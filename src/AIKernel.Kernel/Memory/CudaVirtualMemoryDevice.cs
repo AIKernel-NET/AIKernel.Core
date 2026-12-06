@@ -10,11 +10,13 @@ public sealed unsafe class CudaVirtualMemoryDevice : IZeroableVirtualMemoryDevic
 {
     internal Lock Gate { get; } = new();
     private nint context;
+    internal int DeviceOrdinal { get; }
 
     /// <summary>Creates a private context on a zero-based CUDA device ordinal.</summary>
     public CudaVirtualMemoryDevice(int deviceOrdinal = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(deviceOrdinal);
+        DeviceOrdinal = deviceOrdinal;
         NativeCompute.Check(NativeCompute.Create(NativeCompute.Version, deviceOrdinal, out context), "CUDA context creation");
     }
 
@@ -54,7 +56,11 @@ public sealed unsafe class CudaVirtualMemoryDevice : IZeroableVirtualMemoryDevic
             "cuda_device_enumeration_failed", false) { FailureKind = FailureKind.FailClosed });
     }
 
-    private CudaVirtualMemoryDevice(nint context) => this.context = context;
+    private CudaVirtualMemoryDevice(nint context, int ordinal)
+    {
+        this.context = context;
+        DeviceOrdinal = ordinal;
+    }
 
     /// <summary>Probes CUDA and reports its initialization status when no device tier can be used.</summary>
     public static CudaVirtualMemoryDevice? TryCreate(int ordinal, out int status)
@@ -66,7 +72,7 @@ public sealed unsafe class CudaVirtualMemoryDevice : IZeroableVirtualMemoryDevic
             NativeCompute.Check(status, "CUDA ABI initialization");
         }
 
-        return status == 0 ? new CudaVirtualMemoryDevice(context) : null;
+        return status == 0 ? new CudaVirtualMemoryDevice(context, ordinal) : null;
     }
 
     internal nint Context
@@ -171,6 +177,9 @@ public sealed unsafe class CudaVirtualMemoryDevice : IZeroableVirtualMemoryDevic
 
     /// <inheritdoc />
     public Result<IVirtualMemoryDeviceBlock> UploadShared(IMemoryRegion region, long offset, int length)
+        => UploadShared(region, offset, length, reportCapacityFailure: false);
+
+    internal Result<IVirtualMemoryDeviceBlock> UploadShared(IMemoryRegion region, long offset, int length, bool reportCapacityFailure)
     {
         if (region is null || !region.IsMapped || offset < 0 || length <= 0 ||
             offset > region.Length || length > region.Length - offset)
@@ -182,7 +191,10 @@ public sealed unsafe class CudaVirtualMemoryDevice : IZeroableVirtualMemoryDevic
             lock (Gate)
             {
                 block = new DeviceBlock(this, length);
-                NativeCompute.Check(NativeCompute.DeviceAllocate(Context, (nuint)length, out var address), "VRAM allocation");
+                int status = NativeCompute.DeviceAllocate(Context, (nuint)length, out var address);
+                if (reportCapacityFailure && status == 4)
+                    return Result<IVirtualMemoryDeviceBlock>.Fail(TransferFailure("shared_upload_capacity", "The device has no room for this shared page.").Error!);
+                NativeCompute.Check(status, "VRAM allocation");
                 block.Address = address;
                 var upload = UploadShared(region, offset, length, block);
                 if (!upload.IsSuccess)
@@ -230,6 +242,7 @@ public sealed unsafe class CudaVirtualMemoryDevice : IZeroableVirtualMemoryDevic
         private long releasedBytes;
 
         internal AllocationScope(CudaVirtualMemoryDevice device) => this.device = device;
+        internal int DeviceOrdinal => device.DeviceOrdinal;
 
         /// <summary>Reads the bytes requested by successful driver allocations and releases in this scope.</summary>
         public (long AllocatedBytes, long ReleasedBytes) GetStatistics()

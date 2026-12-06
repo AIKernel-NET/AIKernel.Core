@@ -23,13 +23,13 @@ distribution name として `aikernel-net` を使います。import name は
 Stable user release は PyPI に公開します。
 
 - distribution: `aikernel-net`
-- versions: `0.3.0.1` 以降の stable release
+- versions: `0.4.0` 以降の stable release
 - policy: stable release のみ
 
 Development release は CI/CD と developer validation のために分離します。
 
 - distribution: `aikernel-net`
-- versions: `0.3.0.1.dev{buildNumber}` 形式
+- versions: `0.4.0.dev{buildNumber}` 形式
 - policy: local validation and CI/CD only
 
 ユーザー向け documentation は PyPI stable package を基準にします。development
@@ -41,7 +41,7 @@ Pythonラッパーは参照用のマネージドAPIカタログも提供しま�
 
 ## Scope
 
-公開wheelはNuGetのAIKernel.Kernel 0.3.0.1と固定のマネージド依存を復元し、DLLと依存マニフェストを aikernel_net/managed に収録します。
+公開wheelはNuGetのAIKernel.Kernel 0.4.0と固定のマネージド依存を復元し、DLLと依存マニフェストを aikernel_net/managed に収録します。
 
 `AIKernel.Python` は既定で CUDA-free です。native ABI bridge、CUDA Capability DLL、
 LibTorch binary、GPU runtime は含みません。GPU integration は

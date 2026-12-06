@@ -117,6 +117,18 @@ public sealed class DenseModelCatalog : IDisposable
 
             using var reader = new StreamReader(profile, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             var registration = DenseModelRegistration.Parse(reader.ReadToEnd(), source.ModelId);
+            if (source.CudaPageBudgets.Count > 0 && source.Placement != "cpu")
+            {
+                if (source.Placement == "pool") return registration.OpenCudaPagedSession(model.Checkpoint,
+                    source.CpuThreads, source.ContextTokens, memory, source.CudaPageBudgets);
+                var allowed = source.CudaPageBudgets;
+                if (source.Placement.StartsWith("cuda:", StringComparison.Ordinal))
+                {
+                    int ordinal = int.Parse(source.Placement.AsSpan(5), System.Globalization.CultureInfo.InvariantCulture);
+                    allowed = new Dictionary<int, long> { [ordinal] = allowed[ordinal] };
+                }
+                return registration.OpenCudaAutoSession(model.Checkpoint, source.CpuThreads, source.ContextTokens, memory, allowed);
+            }
             return registration.OpenSession(model.Checkpoint, source.CpuThreads, source.ContextTokens, memory, deviceBudgetBytes: 0);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or

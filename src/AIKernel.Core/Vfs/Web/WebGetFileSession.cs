@@ -40,8 +40,21 @@ public sealed class WebGetFileSession : IVfsSession
     /// <summary>[EN] Documents this public package API member. [JA] ReadFileAsync を実行します。</summary>
     /// <include file="docs.en.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.ReadFileAsync']/summary" />
     /// <include file="docs.ja.xml" path="doc/members/member[@name='M:AIKernel.Core.Vfs.Web.WebGetFileSession.ReadFileAsync']/summary" />
-    public async Task<IVfsFile> ReadFileAsync(string path)
+    public Task<IVfsFile> ReadFileAsync(string path) => ReadFileAsync(path, CancellationToken.None);
+
+    /// <inheritdoc />
+    public Task<IReadableVfsFile> ReadReadableFileAsync(string path) => ReadReadableFileAsync(path, CancellationToken.None);
+
+    /// <inheritdoc />
+    public async Task<IReadableVfsFile> ReadReadableFileAsync(string path, CancellationToken cancellationToken)
+        => await ReadFileAsync(path, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IVfsFile> ReadFileAsync(string path, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_httpClient.Timeout);
         var normalized = VfsPathRules.Normalize(path);
         var uri = ResolveUri(normalized);
 
@@ -50,7 +63,7 @@ public sealed class WebGetFileSession : IVfsSession
         // Side effect:
         // 外部 HTTP GET。WebGetFileProvider における実データ取得の唯一の境界。
         using var response = await _httpClient
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead)
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
             .ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -66,9 +79,8 @@ public sealed class WebGetFileSession : IVfsSession
                 $"Web VFS GET failed. StatusCode={response.StatusCode}");
         }
 
-        var content = await response.Content
-            .ReadAsByteArrayAsync()
-            .ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(16 * 1024 * 1024, timeout.Token).ConfigureAwait(false);
+        var content = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
 
         // Last-Modified があれば HTTP レスポンスの観測事実として採用する。
         // 欠落時のみ IKernelClock.Now で補完し、Replay 時にも同じ時刻を再現できるようにする。

@@ -22,7 +22,7 @@ def published_dll(package: str, version: str) -> bytes:
     archive = f"{lower_id}.{version}.nupkg"
     url = f"https://api.nuget.org/v3-flatcontainer/{lower_id}/{version}/{archive}"
     with urllib.request.urlopen(url, timeout=30) as response, zipfile.ZipFile(io.BytesIO(response.read())) as nuget:
-        return nuget.read(f"lib/net10.0/{package}.dll")
+        return nuget.read(f"lib/net11.0/{package}.dll")
 
 
 def verify(wheel: Path, version: str) -> dict:

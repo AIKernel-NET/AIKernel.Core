@@ -23,13 +23,13 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the current release notes.
 Stable user releases are published to PyPI:
 
 - distribution: `aikernel-net`
-- versions: `0.3.0.1` and later stable releases
+- versions: `0.4.0` and later stable releases
 - policy: stable releases only
 
 Development releases are reserved for CI/CD and developer validation:
 
 - distribution: `aikernel-net`
-- versions: `0.3.0.1.dev{buildNumber}` style prereleases
+- versions: `0.4.0.dev{buildNumber}` style prereleases
 - policy: local validation and CI/CD only
 
 User documentation defaults to the PyPI stable package. Use development
@@ -94,7 +94,7 @@ Capability repository or package.
 
 ## Managed Assemblies
 
-The wheel build restores the exact AIKernel.Kernel 0.3.0.1 NuGet package and
+The wheel build restores the exact AIKernel.Kernel 0.4.0 NuGet package and
 bundles its managed dependencies under `aikernel_net/managed`:
 
 - `AIKernel.Abstractions.dll`
@@ -129,7 +129,7 @@ managed assemblies can be bundled into `aikernel_net/managed`:
 
 ```bash
 python -m build --wheel
-python -m twine check dist/aikernel_net-0.3.0.1-py3-none-any.whl
+python -m twine check dist/aikernel_net-0.4.0-py3-none-any.whl
 ```
 
 ## Bundled CTG-ROM Sample

@@ -26,7 +26,7 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
     private int cacheSlots;
     internal long CacheCapacityBytes => (long)cacheSlots*pageSize;
     internal TensorPageStore(SafeFileHandle backingHandle, IEnumerable<ModelTensor> tensors, TensorPageBudget options,
-        int pageSize = PageBytes)
+        int pageSize = PageBytes, VirtualMemoryDevicePool? devicePool = null)
     {
         ArgumentNullException.ThrowIfNull(backingHandle);
         ObjectDisposedException.ThrowIf(backingHandle.IsClosed, backingHandle);
@@ -47,7 +47,8 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
         try
         {
             backing = new(backingHandle, pages);
-            space = new(pages.Count, pageSize, cacheSlots, options.SwapDirectory, source: this);
+            space = devicePool?.OpenSpace(pages.Count, pageSize, cacheSlots, options.SwapDirectory, this)
+                ?? new VirtualMemorySpace(pages.Count, pageSize, cacheSlots, options.SwapDirectory, source: this);
             CheckBudget();
             if (options.InitialWeightCacheBytes > 0)
             {
@@ -69,7 +70,7 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
     internal long FirstColdPage(long offset)
     {
         long first = layouts[offset].FirstPage;
-        return space.GetBlockTier(first) == VirtualMemoryTier.Ram ? -1 : first;
+        return space.GetBlockTier(first) is VirtualMemoryTier.Ram or VirtualMemoryTier.Vram ? -1 : first;
     }
 
     internal VirtualMemoryStatistics Statistics=>space.GetStatistics();
@@ -130,6 +131,26 @@ internal class TensorPageStore : IVirtualMemorySource,IDisposable
         var segment = Locate(tensor, row);
         CheckPage();
         space.UseComputeBlock(segment.Page, (bytes, _) => read(bytes.Slice(segment.ByteOffset, tensor.RowBytes)));
+    }
+
+    internal void ReadDeviceEmbeddingRow(ModelTensor tensor, int row, Span<byte> destination)
+    {
+        var segment = Locate(tensor, row);
+        CheckPage();
+        backing.ReadSlice(segment.Page, segment.ByteOffset, destination);
+    }
+
+    internal void VisitDeviceRows(ModelTensor tensor, CancellationToken token,
+        Action<AIKernel.Core.Memory.IVirtualMemoryDeviceBlock, int, int, int> visit)
+    {
+        for (int first = 0; first < tensor.Rows;)
+        {
+            token.ThrowIfCancellationRequested();
+            var segment = Locate(tensor, first);
+            CheckPage();
+            space.UseDeviceBlock(segment.Page, page => visit(page, segment.ByteOffset, first, segment.RowCount));
+            first += segment.RowCount;
+        }
     }
 
     internal void VisitRows(ModelTensor tensor, CancellationToken cancellation, Action<nint,int,int> visit)

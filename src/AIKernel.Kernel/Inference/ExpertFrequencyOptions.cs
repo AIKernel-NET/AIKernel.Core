@@ -35,7 +35,13 @@ public sealed record ExpertFrequencyOptions
 }
 
 /// <summary>The retention class for immutable pages. Both classes share the same physical RAM budget.</summary>
-public enum ExpertRamClass { Demand, Retained }
+public enum ExpertRamClass
+{
+    /// <summary>Pages loaded for a current expert selection and eligible for ordinary cache eviction.</summary>
+    Demand,
+    /// <summary>Pages kept across selections under the expert-retention policy within the shared RAM budget.</summary>
+    Retained
+}
 
 /// <summary>A placement transition. Visit counts are per layer. Page counts cover Gate, Up and Down.</summary>
 public sealed record ExpertPlacementDecision(long Sequence, int Layer, int Expert, long Visit, int Selections,

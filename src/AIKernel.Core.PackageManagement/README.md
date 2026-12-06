@@ -1,0 +1,2 @@
+# Verified package mounts
+The operator owns the local VFS directory. A SHA-256-addressed cache is shared by installations. The installation records retain the exact package and dependencies; read-only mount receipts acquire a process-visible file lease. The capability host checks both the approved ROM and its implementation before binding an invoker. See the Tools CLI package repository guide for commands and catalog format.

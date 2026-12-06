@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageValidationBaselineVersion />
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Verified package installation, shared content cache and read-only package mounts.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="NuGet.Versioning" Version="[7.0.0]" />
+    <PackageReference Include="AIKernel.Core.CapabilityLifecycle" Version="[0.4.0]" />
+  </ItemGroup>
+</Project>

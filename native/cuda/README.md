@@ -99,7 +99,7 @@ Equal output on these inputs is regression evidence, not proof of universal
 numerical equivalence. Benchmark CPU/GPU only after controlling background load,
 with the same model hash, inputs, thread ceiling and warmup policy.
 
-Python users install `aikernel-net[gpu]==0.1.4` and the .NET 10 runtime. Import
+Python users install `aikernel-net[gpu]==0.4.0` and the .NET 11 runtime. Import
 `aikernel_cuda_driver` before calling the managed GPU API via pythonnet, so the
 matching native library from its platform wheel is loaded. The managed wrapper
 wheel remains platform-independent; the optional driver wheel is available for

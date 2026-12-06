@@ -4,8 +4,8 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "aikernel-net"
-version = "0.3.0.1"
-description = "Python binding for AIKernel Core 0.3.0.1 functional primitives, GPU contracts, provider contracts, manifests, and managed assembly discovery."
+version = "0.4.0"
+description = "Python binding for AIKernel Core 0.4.0 functional primitives, GPU contracts, provider contracts, manifests, and managed assembly discovery."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -33,7 +33,7 @@ classifiers = [
 
 [project.optional-dependencies]
 gpu = [
-  "aikernel-cuda-driver==0.1.4",
+  "aikernel-cuda-driver==0.4.0",
   "pythonnet>=3.0,<4"
 ]
 test = [

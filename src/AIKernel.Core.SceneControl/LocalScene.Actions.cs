@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using AIKernel.Contracts.SceneControl;
 
-namespace Samples.Capabilities.Scenes;
+namespace AIKernel.Core.SceneControl;
 
-public sealed partial class ReferenceScene
+public partial class LocalScene
 {
     private readonly Dictionary<string, SceneAction> actions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScenePlayback> playbacks = new(StringComparer.Ordinal);
@@ -11,6 +11,7 @@ public sealed partial class ReferenceScene
     private ImmutableHashSet<string> playbackModels = ImmutableHashSet<string>.Empty;
     private CancellationTokenSource? timer;
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<SceneAction>> SaveAsync(string sceneId, string actionId, string? expectedRevision,
         string displayName, SceneActionDefinition definition, CancellationToken cancellationToken = default) => Access(cancellationToken, _ =>
     {
@@ -21,17 +22,20 @@ public sealed partial class ReferenceScene
         if (validated is SceneResult<SceneActionDefinition>.Refused failure) return Fail<SceneAction>(failure.Reason);
         cancellationToken.ThrowIfCancellationRequested();
         var action = new SceneAction(actionId, Id(), displayName, ((SceneResult<SceneActionDefinition>.Succeeded)validated).Value);
+        persist?.Invoke(scene, actions.Values.Where(a => a.ActionId != actionId).Append(action).ToImmutableArray());
         actions[actionId] = action;
         return Ok(action);
     });
 
-    private SceneResult<SceneActionDefinition> Capture(SceneActionDefinition definition)
+    private SceneResult<SceneActionDefinition> Capture(SceneActionDefinition definition, bool restoring = false)
     {
         if (definition is SceneActionDefinition.Preset { Snapshot: { } snapshot })
         {
             if (snapshot.Version?.SceneId != scene.Version.SceneId || snapshot.Models is null || snapshot.Controls is null
                 || !ValidControls(snapshot.Controls) || snapshot.Models.Any(m => m is null || string.IsNullOrWhiteSpace(m.ModelId)
-                    || string.IsNullOrWhiteSpace(m.DisplayName) || !assets.Contains(m.Asset) || !ValidControls(m.Controls))
+                    || string.IsNullOrWhiteSpace(m.DisplayName) || m.Asset is null || string.IsNullOrWhiteSpace(m.Asset.SourceId)
+                    || string.IsNullOrWhiteSpace(m.Asset.AssetId) || string.IsNullOrWhiteSpace(m.Asset.Version)
+                    || (!restoring && !isInstalled(m.Asset)) || !ValidControls(m.Controls))
                 || snapshot.Models.Select(m => m.ModelId).Distinct(StringComparer.Ordinal).Count() != snapshot.Models.Count)
                 return Fail<SceneActionDefinition>(SceneFailure.InvalidInput);
             return Ok<SceneActionDefinition>(new SceneActionDefinition.Preset(snapshot with
@@ -45,7 +49,7 @@ public sealed partial class ReferenceScene
         try
         {
             int budget = 1024;
-            return Ok<SceneActionDefinition>(new SceneActionDefinition.Script(CaptureSteps(steps, 0, ref budget)));
+            return Ok<SceneActionDefinition>(new SceneActionDefinition.Script(CaptureSteps(steps, 0, ref budget, restoring)));
         }
         catch (InvalidDataException) { return Fail<SceneActionDefinition>(SceneFailure.InvalidInput); }
         catch (NotSupportedException) { return Fail<SceneActionDefinition>(SceneFailure.Unsupported); }
@@ -54,7 +58,7 @@ public sealed partial class ReferenceScene
     private bool ValidControls(IReadOnlyList<SceneControlValue> values) => values is not null && values.All(Valid)
         && values.Select(v => v.Name).Distinct(StringComparer.Ordinal).Count() == values.Count;
 
-    private ImmutableArray<SceneActionStep> CaptureSteps(IReadOnlyList<SceneActionStep> steps, int depth, ref int budget)
+    private ImmutableArray<SceneActionStep> CaptureSteps(IReadOnlyList<SceneActionStep> steps, int depth, ref int budget, bool restoring)
     {
         if (steps is null || steps.Count == 0 || depth > 12) throw new InvalidDataException();
         var copy = ImmutableArray.CreateBuilder<SceneActionStep>();
@@ -67,7 +71,7 @@ public sealed partial class ReferenceScene
                     if (apply.Duration < TimeSpan.Zero) throw new InvalidDataException();
                     if (apply.Duration != TimeSpan.Zero) throw new NotSupportedException();
                     if (apply.Changes is not { Count: > 0 } || apply.Changes.Any(c => c is null || !Valid(c.Value)
-                        || (c.ModelId is not null && Model(c.ModelId) is null))
+                        || (!restoring && c.ModelId is not null && Model(c.ModelId) is null))
                         || apply.Changes.DistinctBy(c => (c.ModelId, c.Value.Name)).Count() != apply.Changes.Count)
                         throw new InvalidDataException();
                     copy.Add(apply with { Changes = apply.Changes.Select(c => c with { Value = Copy(c.Value) }).ToImmutableArray() });
@@ -77,13 +81,13 @@ public sealed partial class ReferenceScene
                     break;
                 case SceneActionStep.Repeat repeat when repeat.Count is > 0 and <= 1024:
                     var before = budget;
-                    var body = CaptureSteps(repeat.Steps, depth + 1, ref budget);
+                    var body = CaptureSteps(repeat.Steps, depth + 1, ref budget, restoring);
                     budget -= (repeat.Count - 1) * (before - budget);
                     if (budget < 0) throw new InvalidDataException();
                     copy.Add(repeat with { Steps = body });
                     break;
                 case SceneActionStep.Parallel parallel:
-                    var group = CaptureSteps(parallel.Steps, depth + 1, ref budget);
+                    var group = CaptureSteps(parallel.Steps, depth + 1, ref budget, restoring);
                     if (group.Any(s => s is not SceneActionStep.Apply)) throw new NotSupportedException();
                     var writes = group.Cast<SceneActionStep.Apply>().SelectMany(a => a.Changes).ToArray();
                     if (writes.DistinctBy(c => (c.ModelId, c.Value.Name)).Count() != writes.Length) throw new InvalidDataException();
@@ -95,39 +99,42 @@ public sealed partial class ReferenceScene
         return copy.ToImmutable();
     }
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<IReadOnlyList<SceneAction>>> ListAsync(string sceneId, CancellationToken cancellationToken = default) =>
         Access<IReadOnlyList<SceneAction>>(cancellationToken, _ => scene.Version.SceneId != sceneId
             ? Fail<IReadOnlyList<SceneAction>>(SceneFailure.NotFound) : Ok<IReadOnlyList<SceneAction>>(actions.Values.OrderBy(a => a.ActionId, StringComparer.Ordinal).ToArray()));
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<SceneAction>> DeleteAsync(string sceneId, string actionId, string expectedRevision,
         CancellationToken cancellationToken = default) => Access(cancellationToken, _ =>
     {
         if (scene.Version.SceneId != sceneId || !actions.TryGetValue(actionId, out var action)) return Fail<SceneAction>(SceneFailure.NotFound);
         if (action.Revision != expectedRevision) return Fail<SceneAction>(SceneFailure.StaleRevision);
+        persist?.Invoke(scene, actions.Values.Where(a => a.ActionId != actionId).ToImmutableArray());
         actions.Remove(actionId);
         return Ok(action);
     });
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<ScenePlayback>> PlayAsync(SceneRevision expected, string actionId, string actionRevision, bool replace,
         CancellationToken cancellationToken = default) => Access(cancellationToken, owner =>
     {
         if (scene.Version != expected) return Fail<ScenePlayback>(SceneFailure.StaleRevision);
         if (!actions.TryGetValue(actionId, out var action)) return Fail<ScenePlayback>(SceneFailure.NotFound);
         if (action.Revision != actionRevision) return Fail<ScenePlayback>(SceneFailure.StaleRevision);
-        if (running?.Status == ScenePlaybackStatus.Running)
-        {
-            if (!replace) return Fail<ScenePlayback>(SceneFailure.Conflict);
-            StopCurrent();
-        }
+        bool replacing = running?.Status == ScenePlaybackStatus.Running;
+        if (replacing && !replace) return Fail<ScenePlayback>(SceneFailure.Conflict);
         var playback = new ScenePlayback(Id(), expected.SceneId, actionId, actionRevision, ScenePlaybackStatus.Running,
             ImmutableArray<int>.Empty, null, null);
-        Publish(playback);
         if (action.Definition is SceneActionDefinition.Preset preset)
         {
-            leases.Clear();
             Commit(preset.Snapshot);
+            if (replacing) StopCurrent();
+            leases.Clear();
             return Ok(Publish(playback with { Status = ScenePlaybackStatus.Completed }));
         }
+        if (replacing) StopCurrent();
+        Publish(playback);
         var steps = ((SceneActionDefinition.Script)action.Definition).Steps;
         playbackModels = Flatten(steps, ImmutableArray<int>.Empty)
             .SelectMany(item => item.Step switch
@@ -156,6 +163,7 @@ public sealed partial class ReferenceScene
         return stopped;
     }
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<ScenePlayback>> StopAsync(string playbackId, CancellationToken cancellationToken = default) =>
         Access(cancellationToken, _ => !playbacks.TryGetValue(playbackId, out var p) ? Fail<ScenePlayback>(SceneFailure.NotFound)
             : Ok(p.Status == ScenePlaybackStatus.Running ? StopCurrent() : p));
@@ -212,7 +220,7 @@ public sealed partial class ReferenceScene
         {
             lock (gate)
                 if (!source.IsCancellationRequested && running?.PlaybackId == playback.PlaybackId)
-                    Publish(playback with { Status = ScenePlaybackStatus.Failed, Failure = SceneFailure.InvalidInput });
+                    Publish(playback with { Status = ScenePlaybackStatus.Failed, Failure = ex is IOException or UnauthorizedAccessException ? SceneFailure.StorageFailure : SceneFailure.InvalidInput });
         }
         finally
         {

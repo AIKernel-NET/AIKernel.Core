@@ -27,9 +27,38 @@ public sealed class DenseModelRegistration : IModelRegistration<DenseModelSessio
         GgufMemoryOptions? memory = null, long? deviceBudgetBytes = null)
         => MountedDense.OpenPinned(this, path, threads, context, memory, deviceBudgetBytes);
 
+    /// <summary>Runs verified F32/Q1_0 GGUF projections on an explicitly authorized pool of CUDA devices.
+    /// Allowances cover resident weight pages. CUDA contexts and compute scratch are additional.</summary>
+    public DenseModelSession OpenCudaPagedSession(string path, int threads, int context, GgufMemoryOptions memory,
+        IReadOnlyDictionary<int, long> devicePageBytes)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        ArgumentNullException.ThrowIfNull(devicePageBytes);
+        var limits = devicePageBytes.ToDictionary();
+        if (limits.Count < 2 || limits.Any(entry => entry.Key < 0 || entry.Value < TensorPageStore.PageBytes))
+            throw new ArgumentException("Specify at least two CUDA ordinals with at least one 4 MiB page each.", nameof(devicePageBytes));
+        if (_document.ReaderId != "gguf")
+            throw new NotSupportedException("CUDA paged projections require a registered GGUF.");
+        return OpenSession(path, threads, context, memory with { CudaPageBudgets = limits }, limits.Values.Sum());
+    }
+
     /// <summary>Uses the Kernel's configured device allocation budget.</summary>
     public DenseModelSession OpenSession(string path, int threads, int context, GgufMemoryOptions? memory)
         => OpenSession(path, threads, context, memory, null);
+
+    /// <summary>Places registered dense weights on one fitting CUDA device, measuring projection latency
+    /// when several fit. Uses authorized page budgets together when no single device fits.</summary>
+    public DenseModelSession OpenCudaAutoSession(string path, int threads, int context, GgufMemoryOptions memory,
+        IReadOnlyDictionary<int, long> devicePageBytes)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        ArgumentNullException.ThrowIfNull(devicePageBytes);
+        var limits = devicePageBytes.ToDictionary();
+        if (limits.Count == 0 || limits.Any(pair => pair.Key < 0 || pair.Value < TensorPageStore.PageBytes))
+            throw new ArgumentException("Each permitted CUDA device requires at least one page.", nameof(devicePageBytes));
+        if (_document.ReaderId != "gguf") throw new NotSupportedException("CUDA weight paging requires registered GGUF.");
+        return OpenSession(path, threads, context, memory with { CudaPageBudgets = limits, SelectFastestSingle = true }, limits.Values.Sum());
+    }
 
     internal void CheckTokenizer(GgufWeights weights) =>
         ProfileReader.VerifyTokenizer(weights, _document.TokenizerSha256);

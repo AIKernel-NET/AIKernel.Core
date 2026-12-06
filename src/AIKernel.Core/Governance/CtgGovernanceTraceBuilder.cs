@@ -135,11 +135,24 @@ public sealed class CtgGovernanceTraceBuilder
         TrajectoryGateInput trajectoryInput,
         TrajectoryGateDecisionKind decisionKind,
         bool accepted,
+        IReadOnlyList<RejectReasonInfo>? rejectReasons,
+        IReadOnlyList<CanonReference>? canonReferences,
+        string? traceId,
+        IReadOnlyDictionary<string, string>? metadata)
+        => BuildTraceWithEvidence(steps, trajectoryInput, decisionKind, accepted, rejectReasons, canonReferences, traceId, metadata, null);
+
+    /// <summary>Builds the governance trace and validates the optional hashes of its evidence.</summary>
+    public GovernanceTrace BuildGovernanceTrace(
+        IReadOnlyList<StepGovernanceTrace> steps,
+        TrajectoryGateInput trajectoryInput,
+        TrajectoryGateDecisionKind decisionKind,
+        bool accepted,
         IReadOnlyList<RejectReasonInfo>? rejectReasons = null,
         IReadOnlyList<CanonReference>? canonReferences = null,
         string? traceId = null,
-        IReadOnlyDictionary<string, string>? metadata = null)
-        => BuildTraceWithEvidence(steps, trajectoryInput, decisionKind, accepted, rejectReasons, canonReferences, traceId, metadata, null);
+        IReadOnlyDictionary<string, string>? metadata = null,
+        GovernanceEvidenceHashes? evidenceHashes = null)
+        => BuildTraceWithEvidence(steps, trajectoryInput, decisionKind, accepted, rejectReasons, canonReferences, traceId, metadata, evidenceHashes);
 
     internal GovernanceTrace BuildTraceWithEvidence(
         IReadOnlyList<StepGovernanceTrace> steps,

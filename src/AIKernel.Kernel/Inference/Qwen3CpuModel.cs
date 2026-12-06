@@ -4,12 +4,27 @@ namespace AIKernel.Kernel.Inference;
 [Obsolete("Use DenseModelRegistration.Parse(...).OpenSession(...). This type will be removed in 0.4.", false)]
 public sealed class Qwen3CpuModel : DenseModelSession
 {
+    /// <summary>Opens a Qwen3 GGUF session for CPU inference with automatic instruction-set selection.</summary>
+    /// <param name="modelPath">Path to the GGUF model file.</param>
+    /// <param name="cpuThreads">CPU worker count for model operations.</param>
+    /// <param name="contextTokens">Maximum token context for this session.</param>
     public Qwen3CpuModel(string modelPath,int cpuThreads=4,int contextTokens=1024)
         : base(modelPath, cpuThreads, contextTokens) { }
 
+    /// <summary>Opens a Qwen3 GGUF session with a requested CPU instruction set or automatic selection.</summary>
+    /// <param name="modelPath">Path to the GGUF model file.</param>
+    /// <param name="cpuThreads">CPU worker count for model operations.</param>
+    /// <param name="contextTokens">Maximum token context for this session.</param>
+    /// <param name="instructionSet">Requested CPU instruction set; null allows automatic selection.</param>
     public Qwen3CpuModel(string modelPath,int cpuThreads,int contextTokens,string? instructionSet)
         : base(modelPath, cpuThreads, contextTokens, instructionSet) { }
 
+    /// <summary>Opens a Qwen3 GGUF session with the selected CPU kernel and explicit weight cache and paging settings.</summary>
+    /// <param name="modelPath">Path to the GGUF model file.</param>
+    /// <param name="cpuThreads">CPU worker count for model operations.</param>
+    /// <param name="contextTokens">Maximum token context for this session.</param>
+    /// <param name="instructionSet">Requested CPU instruction set; null allows automatic selection.</param>
+    /// <param name="memory">GGUF memory options controlling the weight cache and paging.</param>
     public Qwen3CpuModel(string modelPath, int cpuThreads, int contextTokens, string? instructionSet, GgufMemoryOptions memory)
         : base(modelPath, cpuThreads, contextTokens, instructionSet, memory) { }
 

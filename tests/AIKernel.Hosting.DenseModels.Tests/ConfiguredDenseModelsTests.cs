@@ -15,6 +15,10 @@ public sealed class ConfiguredDenseModelsTests
     [Theory]
     [InlineData("ssd", "SSD budget")]
     [InlineData("ram", "RAM budget")]
+    [InlineData("single-device", "at least two GPU budgets")]
+    [InlineData("sub-page", "at least one 4 MiB page")]
+    [InlineData("combined-over", "exceed the VRAM budget")]
+    [InlineData("catalog-over", "sufficient catalog VRAM")]
     [InlineData("vram-catalog", "zero catalog VRAM budget")]
     [InlineData("vram-model", "zero model VRAM allowance")]
     [InlineData("npu", "NPU allocation is unavailable")]
@@ -245,6 +249,10 @@ public sealed class ConfiguredDenseModelsTests
             {
                 "ssd" => Configuration with { Budget = budget with { SsdBytes = 127 } },
                 "ram" => Configuration with { Budget = budget with { RamBytes = 256 * MiB } },
+                "single-device" => WithDevices(8, 8, new() { [0] = 8 * MiB }, "pool"),
+                "sub-page" => WithDevices(8, 8, new() { [0] = MiB, [1] = 4 * MiB }),
+                "combined-over" => WithDevices(8, 8, new() { [0] = 8 * MiB, [1] = 4 * MiB }),
+                "catalog-over" => WithDevices(4, 8, new() { [0] = 4 * MiB, [1] = 4 * MiB }),
                 "vram-catalog" => Configuration with { Budget = budget with { VramBytes = MiB } },
                 "vram-model" => Configuration with { Models = [source with { VramBytes = MiB }] },
                 "npu" => Configuration with { Budget = budget with { NpuBytes = MiB } },
@@ -266,6 +274,13 @@ public sealed class ConfiguredDenseModelsTests
                 _ => throw new ArgumentException("Unknown test scenario.", nameof(scenario))
             };
         }
+
+        private DenseModelConfiguration WithDevices(int catalog, int model, Dictionary<int, long> limits, string placement = "auto") =>
+            Configuration with
+            {
+                Budget = Configuration.Budget with { VramBytes = catalog * MiB },
+                Models = [Configuration.Models[0] with { VramBytes = model * MiB, CudaPageBudgets = limits, Placement = placement }]
+            };
 
         public string CreateSwapLink()
         {

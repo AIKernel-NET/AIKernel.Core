@@ -91,10 +91,16 @@ public class DenseModelSession : IModelSession
     /// <inheritdoc />
     public string ExecutionBackend => gpu switch
     {
+        PagedCudaMatrix { SingleOrdinal: not null } => "cuda-paged-single-gpu",
+        PagedCudaMatrix => "cuda-paged-multi-gpu",
         VulkanQuantizedMatrix => "vulkan-matrix-offload",
         CudaQuantizedMatrix => "cuda-matrix-offload",
         _ => CpuBackend
     };
+    /// <summary>Resident and peak weight page bytes by CUDA PCI device, excluding driver scratch.</summary>
+    public IReadOnlyList<AIKernel.Kernel.Memory.VirtualMemoryDeviceUsage> GetDevicePageUsage() =>
+        gpu is PagedCudaMatrix matrix ? matrix.Pool.GetUsage() : [];
+
     /// <summary>Actual matrix instruction set(s), including tuning decisions.</summary>
     public string CpuBackend=>prefillBackend==decodeBackend?prefillBackend:$"prefill={prefillBackend};decode={decodeBackend}";
     private string ActivationPrecision=>(gpu as CudaQuantizedMatrix)?.UsesInt8==true?"q8-int32":quantizeGpuActivations||backend.EndsWith("-q8",StringComparison.Ordinal)?"q8":"fp32";

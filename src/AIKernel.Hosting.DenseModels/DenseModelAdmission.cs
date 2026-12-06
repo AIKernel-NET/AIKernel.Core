@@ -13,7 +13,11 @@ internal static class DenseModelAdmission
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(configuration.Budget);
         ArgumentNullException.ThrowIfNull(configuration.Models);
-        var models = configuration.Models.ToImmutableArray();
+        var models = configuration.Models.Select(source => source is null ? null! : source with
+        {
+            CudaPageBudgets = source.CudaPageBudgets?.ToImmutableDictionary()
+                ?? throw new InvalidDataException("CUDA page budgets cannot be null.")
+        }).ToImmutableArray();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < models.Length; index++)
         {
@@ -41,7 +45,7 @@ internal static class DenseModelAdmission
             throw new InvalidDataException("A model catalog requires positive SSD bytes, at least 256 MiB of RAM, and nonnegative VRAM and NPU budgets.");
         if (budget.NpuBytes != 0)
             throw new InvalidDataException("NPU allocation is unavailable in the current dense runtime. Specify a zero NPU budget.");
-        if (budget.VramBytes != 0)
+        if (budget.VramBytes != 0 && configuration.Models[0].CudaPageBudgets.Count == 0)
             throw new InvalidDataException("VRAM allocation is unavailable in the CPU paging path. Specify a zero catalog VRAM budget.");
 
         ModelAssetPaths.RequirePhysicalDirectory(configuration.ModelRoot);
@@ -49,6 +53,27 @@ internal static class DenseModelAdmission
         cancellationToken.ThrowIfCancellationRequested();
         var source = configuration.Models[0];
         ValidateModelBudget(source, budget.RamBytes);
+        if (source.Placement is not ("auto" or "cpu" or "pool"))
+        {
+            if (source.Placement is null || !source.Placement.StartsWith("cuda:", StringComparison.Ordinal) ||
+                !int.TryParse(source.Placement.AsSpan(5), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int ordinal)
+                || !source.CudaPageBudgets.ContainsKey(ordinal))
+                throw new InvalidDataException("Unsupported or unauthorized dense device selection.");
+        }
+        if (source.Placement == "pool" && source.CudaPageBudgets.Count < 2)
+            throw new InvalidDataException("A forced pool requires at least two GPU budgets.");
+        if (source.CudaPageBudgets.Count != 0)
+        {
+            long remaining = source.VramBytes;
+            if (source.VramBytes > budget.VramBytes || source.SnapshotRevision is not null)
+                throw new InvalidDataException("Paged CUDA requires a GGUF model, authorized GPU budgets and sufficient catalog VRAM.");
+            foreach (var entry in source.CudaPageBudgets)
+            {
+                if (entry.Key < 0 || entry.Value < 4 * MiB)
+                    throw new InvalidDataException("Each CUDA ordinal requires at least one 4 MiB page.");
+                Charge(ref remaining, entry.Value, "VRAM", source.ModelId);
+            }
+        }
         var model = Resolve(source, configuration.ModelRoot);
 
         long ssd = budget.SsdBytes;
@@ -94,7 +119,7 @@ internal static class DenseModelAdmission
             throw new InvalidDataException($"Model '{source.ModelId}' requires at least 1 MiB of cache, 64 MiB of runtime reserve, and a nonnegative VRAM allowance.");
         if (source.SnapshotRevision is not null && string.IsNullOrWhiteSpace(source.SnapshotRevision))
             throw new InvalidDataException($"Model '{source.ModelId}' needs an immutable SnapshotRevision for the import profile.");
-        if (source.VramBytes != 0)
+        if (source.VramBytes != 0 && source.CudaPageBudgets.Count == 0)
             throw new InvalidDataException($"VRAM allocation is unavailable for model '{source.ModelId}' in the CPU paging path. Specify a zero model VRAM allowance.");
         if (source.CpuThreads is < 1 or > 6 || source.ContextTokens is < 64 or > 2048 ||
             source.MaxOutputTokens is < 1 or > 256 || source.MaxOutputTokens >= source.ContextTokens)

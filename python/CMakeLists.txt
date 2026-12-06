@@ -5,7 +5,7 @@ project(aikernel_net_python LANGUAGES NONE)
 option(AIKERNEL_PYTHON_INCLUDE_MANAGED "Include AIKernel managed assemblies" ON)
 option(AIKERNEL_PYTHON_BUILD_MANAGED_FROM_SOURCE "Build managed assemblies from the repository checkout" OFF)
 set(AIKERNEL_MANAGED_CONFIGURATION "Release" CACHE STRING "AIKernel managed build configuration")
-set(AIKERNEL_MANAGED_TFM "net10.0" CACHE STRING "AIKernel managed target framework")
+set(AIKERNEL_MANAGED_TFM "net11.0" CACHE STRING "AIKernel managed target framework")
 
 set(AIKERNEL_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 

@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using AIKernel.Contracts.SceneControl;
 
-namespace Samples.Capabilities.Scenes;
+namespace AIKernel.Core.SceneControl;
 
-public sealed partial class ReferenceScene
+public partial class LocalScene
 {
     private sealed record Lease(string Owner, ScenePerformanceLease Receipt, ImmutableHashSet<string> Granted, ImmutableDictionary<string, SceneControlValue> Frame);
     private readonly Dictionary<string, Lease> leases = new(StringComparer.Ordinal);
@@ -27,6 +27,7 @@ public sealed partial class ReferenceScene
     }
 
     /// <summary>Read transient values as observed by an authorized renderer; never writes the stored scene.</summary>
+    /// <inheritdoc/>
     public ValueTask<SceneResult<IReadOnlyList<SceneControlValue>>> ReadFrameAsync(string modelId, CancellationToken token = default) =>
         Access<IReadOnlyList<SceneControlValue>>(token, _ =>
         {
@@ -36,6 +37,7 @@ public sealed partial class ReferenceScene
                 .SelectMany(l => l.Frame.Values).OrderBy(v => v.Name, StringComparer.Ordinal).ToImmutableArray());
         });
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<ScenePerformanceLease>> BeginAsync(ScenePerformanceTarget target, IReadOnlyList<string> channels,
         IReadOnlyList<SceneControlValue> values, TimeSpan duration, CancellationToken cancellationToken = default) =>
         Access(cancellationToken, owner =>
@@ -75,9 +77,11 @@ public sealed partial class ReferenceScene
         return lease.Owner == owner ? action(lease) : Fail<ScenePerformanceLease>(SceneFailure.PolicyDenied);
     }
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<ScenePerformanceLease>> ApplyAsync(string leaseId, IReadOnlyList<SceneControlValue> values,
         CancellationToken cancellationToken = default) => Access(cancellationToken, owner => WithLease(owner, leaseId, l => SetFrame(l, values, cancellationToken)));
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<ScenePerformanceLease>> RenewAsync(string leaseId, TimeSpan duration,
         CancellationToken cancellationToken = default) => Access(cancellationToken, owner => WithLease(owner, leaseId, l =>
         {
@@ -87,6 +91,7 @@ public sealed partial class ReferenceScene
             return Ok(receipt);
         }));
 
+    /// <inheritdoc/>
     public ValueTask<SceneResult<ScenePerformanceLease>> ReleaseAsync(string leaseId, CancellationToken cancellationToken = default) =>
         Access(cancellationToken, owner => WithLease(owner, leaseId, l => { leases.Remove(leaseId); return Ok(l.Receipt); }));
 }

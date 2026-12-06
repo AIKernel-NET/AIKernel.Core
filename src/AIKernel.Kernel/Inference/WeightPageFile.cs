@@ -41,6 +41,14 @@ internal sealed class WeightPageFile
         }
     }
 
+    internal void ReadSlice(long index, int offset, Span<byte> target)
+    {
+        var page = pages[checked((int)index)];
+        if (offset < 0 || offset > page.Bytes - target.Length) throw new ArgumentOutOfRangeException(nameof(offset));
+        Fill(target, page.Offset + offset, CancellationToken.None);
+        lock (loaded) BackingBytesRead += target.Length;
+    }
+
     private void Fill(Span<byte> target, long offset, CancellationToken token)
     {
         while (!target.IsEmpty)

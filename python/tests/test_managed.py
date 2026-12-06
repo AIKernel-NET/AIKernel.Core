@@ -68,7 +68,7 @@ def test_managed_assemblies_resolve_from_nuget_cache(
         "AIKernel.Enums.dll": "AIKernel.Enums",
     }.items():
         version = aikernel_net.__version__.replace("rc", "-rc.")
-        assembly_path = nuget_root / package_name.lower() / version / "lib" / "net10.0" / assembly_name
+        assembly_path = nuget_root / package_name.lower() / version / "lib" / "net11.0" / assembly_name
         assembly_path.parent.mkdir(parents=True, exist_ok=True)
         assembly_path.write_text("", encoding="utf-8")
 

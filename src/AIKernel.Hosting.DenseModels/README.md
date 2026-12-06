@@ -1,9 +1,9 @@
 # AIKernel.Hosting.DenseModels
 
-Use this opt-in .NET 10 package to validate an operator-configured dense model at startup and register it as a local text provider. The .NET Generic Host and direct session APIs use the same admission checks.
+Use this opt-in .NET 11 local candidate to validate an operator-configured dense model at startup and register it as a local text provider. The .NET Generic Host and direct session APIs use the same admission checks.
 
 ```shell
-dotnet add package AIKernel.Hosting.DenseModels --version 0.3.1
+dotnet add package AIKernel.Hosting.DenseModels --version 0.4.0 --source ./local-feed
 ```
 
 Build a `DenseModelConfiguration` from the application's settings. The configuration contains the absolute `ModelRoot` and `SwapDirectory`, a `ModelTierBudget`, and exactly one `DenseModelSource`. Set the model's `DownloadDirectory` relative to `ModelRoot`, its `ModelFile` relative to the download directory, and its `RegistrationFile` to the absolute path of the Kernel registration profile for that checkpoint. Set the cache, runtime reserve, and resource budgets in bytes.
@@ -11,7 +11,7 @@ Build a `DenseModelConfiguration` from the application's settings. The configura
 - In a Generic Host, call `services.AddAIKernelCore(configuration).WithConfiguredDenseModels(_ => modelConfiguration)` with `using AIKernel.Hosting;`. The host opens the model during startup and registers `configured-dense:<model-id>` for `chat.local` with text input and output.
 - For direct use, open a disposable catalog with `DenseModelCatalog.Open(modelConfiguration)` and call `GetSession(modelId)` on it. The catalog owns the session and exposes `ModelRoot`, `Budget`, and `RegisteredStorageBytes` for diagnostics.
 
-`RamBytes` is checked by Kernel against process-wide resident memory. Catalogs in the same process share that RAM budget, so use one catalog per process. Each catalog accepts one model. Use zero for both VRAM fields and for `NpuBytes` in this CPU paging configuration. Positive values fail startup. `SsdBytes` limits the logical size of the registered download directory. Apply an operating-system quota if temporary files also need a hard storage limit.
+`RamBytes` is checked by Kernel against process-wide resident memory. Catalogs in the same process share that RAM budget, so use one catalog per process. Each catalog accepts one model. Use zero for both VRAM fields and for `NpuBytes` in this CPU paging configuration. For a registered Q1_0/F32 GGUF, set per-ordinal byte limits in `DenseModelSource.CudaPageBudgets` to enable multi-GPU weight paging. Give each authorized CUDA device at least one 4 MiB page. Placement defaults to auto. It selects the fastest fitting single device by a warmed projection measurement and uses the pool only when no single budget fits the row-aligned pages. Set Placement to cpu, cuda:N, or pool to force a supported placement. A forced pool requires two devices. Their combined allowances must fit both VRAM ceilings. Allow separate headroom for contexts and scratch. Other model formats retain their existing CPU paging path. `SsdBytes` limits the logical size of the registered download directory. Apply an operating-system quota if temporary files also need a hard storage limit.
 
 This release was tested on Windows x64. Use a writable, operator-controlled `SwapDirectory` outside `ModelRoot`, with neither path an ancestor of the other. Startup rejects symbolic links and junctions in either directory path, including its ancestors. Use the physical paths on systems where a home or temporary directory passes through a link.
 

@@ -1,20 +1,20 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
-    <StablePackageVersion>0.1.3</StablePackageVersion>
+    <StablePackageVersion>0.4.0</StablePackageVersion>
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageValidationBaselineVersion>0.1.3</PackageValidationBaselineVersion>
-    <LocalPackageVersionPrefix>0.1.3</LocalPackageVersionPrefix>
+    <LocalPackageVersionPrefix>$(StablePackageVersion)</LocalPackageVersionPrefix>
     <LocalPackageBuildNumber Condition="'$(LocalPackageBuildNumber)' == ''">0</LocalPackageBuildNumber>
     <UseLocalPackageVersion Condition="'$(UseLocalPackageVersion)' == ''">false</UseLocalPackageVersion>
     <PackageVersion Condition="'$(UseLocalPackageVersion)' == 'true'">$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)</PackageVersion>
     <PackageVersion Condition="'$(UseLocalPackageVersion)' != 'true'">$(StablePackageVersion)</PackageVersion>
     <Version>$(PackageVersion)</Version>
-    <AssemblyVersion>$(StablePackageVersion)</AssemblyVersion>
-    <FileVersion>$(StablePackageVersion)</FileVersion>
+    <AssemblyVersion>$(StablePackageVersion).0</AssemblyVersion>
+    <FileVersion>$(StablePackageVersion).0</FileVersion>
     <InformationalVersion>$(PackageVersion)</InformationalVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == '' and '$(UseLocalPackageVersion)' == 'true'">[$(LocalPackageVersionPrefix)-dev$(LocalPackageBuildNumber)]</AIKernelContractPackageVersion>
     <AIKernelContractPackageVersion Condition="'$(AIKernelContractPackageVersion)' == ''">[0.4.0]</AIKernelContractPackageVersion>
@@ -30,8 +30,7 @@
     <Copyright>Copyright © 2026 Takuya Sogawa of AIKernel-NET</Copyright>
     <PackageTags>aikernel;aikernel-core;ai-os;kernel;provider;hosting;rom;vfs;context;execution;immutability;fail-closed;capability-modules;dynamicslm;seedslm;hatl;admissibility;semantic-compilation</PackageTags>
     <PackageReleaseNotes>
-      AIKernel.Core package family v0.1.3 - Release build aligned with official AIKernel.NET contract packages v0.1.3, synchronized Python wrapper package aikernel-net v0.1.3, and local development package outputs using 0.1.3-dev{build-number}.
-    </PackageReleaseNotes>
+      Version $(PackageVersion) targets .NET 11.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

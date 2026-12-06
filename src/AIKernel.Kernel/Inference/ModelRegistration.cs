@@ -56,15 +56,40 @@ internal static class ModelPlacement
     internal static GemmaTextSession OpenGemma(string path, int threads, int context,
         GgufMemoryOptions? memory, long budget)
     {
-        var placement = Select(path, memory, budget);
-        var execution = new Gemma4ExecutionOptions
-        {
-            Backend = placement.Ordinal.HasValue ? Gemma4Backend.CudaResident : Gemma4Backend.Auto,
-            MaximumResidentGpuBytes = budget, Memory = HostMemory(memory)
-        };
-        // An E2B Q8_0 text import including the optional shared-KV projections occupies about 4.9 GB.
+        ArgumentOutOfRangeException.ThrowIfNegative(budget);
         long fileLimit = memory is null ? 4L << 30 : 6L << 30;
-        return new(path, threads, context, fileLimit, execution);
+        if (memory is null && budget > 0 && new FileInfo(path).Length <= budget)
+        {
+            var count = CudaVirtualMemoryDevice.GetDeviceCount();
+            if (count.IsSuccess && count.Value > 0)
+            {
+                var candidates = new List<(int Ordinal, long Ticks)>();
+                for (int ordinal = 0; ordinal < count.Value; ordinal++)
+                {
+                    try { candidates.Add((ordinal, count.Value == 1 ? 0 : DenseDeviceSelection.MeasureCuda(ordinal))); }
+                    catch (Exception error) when (DenseDevices.Unavailable(error))
+                    {
+                        DensePlacementEvents.Log.Device("CUDA", ordinal, error.GetType().Name);
+                    }
+                }
+                foreach (var device in candidates.OrderBy(candidate => candidate.Ticks))
+                {
+                    try
+                    {
+                        return new(path, threads, context, fileLimit, new Gemma4ExecutionOptions
+                        {
+                            Backend = Gemma4Backend.CudaResident, CudaDeviceOrdinal = device.Ordinal,
+                            MaximumResidentGpuBytes = budget
+                        });
+                    }
+                    catch (Exception error) when (DenseDevices.IsAdmissionFailure(error))
+                    {
+                        DensePlacementEvents.Log.Device("CUDA", device.Ordinal, error.GetType().Name);
+                    }
+                }
+            }
+        }
+        return new(path, threads, context, fileLimit, new Gemma4ExecutionOptions { Memory = HostMemory(memory) });
     }
 
     private static Gemma4MemoryOptions? HostMemory(GgufMemoryOptions? memory) =>
@@ -74,13 +99,4 @@ internal static class ModelPlacement
             InitialWeightCacheBytes = memory.InitialWeightCacheBytes, RuntimeReserveBytes = memory.RuntimeReserveBytes,
             SwapDirectory = memory.SwapDirectory
         };
-
-    private static (int? Ordinal, bool Vulkan) Select(string path, GgufMemoryOptions? memory, long budget)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(budget);
-        if (memory is not null || budget == 0 || new FileInfo(path).Length > budget) return (null, false);
-        var devices = CudaVirtualMemoryDevice.GetDeviceCount();
-        if (devices.IsSuccess && devices.Value > 0) return (0, false);
-        return (null, false);
-    }
 }

@@ -89,7 +89,15 @@ public partial class GemmaTextSession : IModelSession
                 cuda=new(file,layers.SelectMany(l=>new[]{l.Q,l.K,l.V,l.O,l.Gate,l.Up,l.Down,l.PleGate,l.PleOutput}).OfType<GgufWeights.Tensor>().Append(embedding).Append(pleProjection),execution.CudaDeviceOrdinal,execution.MaximumGpuWeightBytes);
             if(execution.Backend==Gemma4Backend.CudaResident)
             {
-                resident=new(file,layers,embedding,pleEmbedding,pleProjection,finalNorm,pleNorm,localFrequencies,fullFrequencies,context,execution.CudaDeviceOrdinal,execution.MaximumResidentGpuBytes);
+                try
+                {
+                    resident=new(file,layers,embedding,pleEmbedding,pleProjection,finalNorm,pleNorm,localFrequencies,fullFrequencies,context,execution.CudaDeviceOrdinal,execution.MaximumResidentGpuBytes);
+                }
+                catch (Exception error) when (DenseDevices.Unavailable(error) || error is ArgumentOutOfRangeException { ParamName: "budget" })
+                {
+                    error.Data[DenseDevices.Admission] = true;
+                    throw;
+                }
                 file.Dispose();
             }
             if(execution.Memory is not null)

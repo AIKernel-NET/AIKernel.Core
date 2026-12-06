@@ -9,7 +9,7 @@ public sealed record ModelTierBudget
     /// <summary>Process resident-memory budget passed to Kernel paging.</summary>
     public required long RamBytes { get; init; }
 
-    /// <summary>Catalog-wide VRAM ceiling. The current CPU paging path requires zero.</summary>
+    /// <summary>Catalog-wide resident CUDA weight-page ceiling in bytes. Use zero for CPU paging.</summary>
     public required long VramBytes { get; init; }
 
     /// <summary>NPU memory allowance. The current dense runtime requires zero.</summary>
@@ -40,8 +40,14 @@ public sealed record DenseModelSource
     /// <summary>RAM allowance for workspaces and runtime state, in bytes.</summary>
     public required long RuntimeReserveBytes { get; init; }
 
-    /// <summary>Per-model VRAM allowance within the catalog-wide ceiling. The current path requires zero.</summary>
+    /// <summary>Per-model resident CUDA weight-page allowance within the catalog ceiling.</summary>
     public required long VramBytes { get; init; }
+
+    /// <summary>Optional CUDA ordinal to resident weight-page budget in bytes. Requires a registered F32/Q1_0 GGUF.</summary>
+    public IReadOnlyDictionary<int, long> CudaPageBudgets { get; init; } = new Dictionary<int, long>();
+
+    /// <summary>Use auto, cpu, pool, or cuda followed by a colon and an authorized device ordinal.</summary>
+    public string Placement { get; init; } = "auto";
 
     /// <summary>Maximum count of CPU workers per inference.</summary>
     public required int CpuThreads { get; init; }

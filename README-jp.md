@@ -1,6 +1,6 @@
 # AIKernel.NET Core
 
-現行版は [Core 0.3.0.1](https://www.nuget.org/packages/AIKernel.Core/0.3.0.1)、[Kernel 0.3.0.1](https://www.nuget.org/packages/AIKernel.Kernel/0.3.0.1)、[Hosting 0.3.1.1](https://www.nuget.org/packages/AIKernel.Hosting/0.3.1.1)、[DenseModels 0.3.1](https://www.nuget.org/packages/AIKernel.Hosting.DenseModels/0.3.1) です。Python は [aikernel-net 0.3.0.1](https://pypi.org/project/aikernel-net/0.3.0.1/) を参照してください。
+[Core](https://www.nuget.org/packages/AIKernel.Core/0.4.0)、[Kernel](https://www.nuget.org/packages/AIKernel.Kernel/0.4.0)、[Hosting](https://www.nuget.org/packages/AIKernel.Hosting/0.4.0)、[DenseModels](https://www.nuget.org/packages/AIKernel.Hosting.DenseModels/0.4.0) の NuGet 0.4.0 は .NET 11 向けです。Python は [aikernel-net 0.4.0](https://pypi.org/project/aikernel-net/0.4.0/) を使用します。
 
 CUDA Driver NuGet：[ビルド・配布・検証](docs/development/cuda-driver-nuget.md)。
 
@@ -22,10 +22,7 @@ AIKernel.Core は AIOS SDK の kernel runtime layer です。決定論的 runtim
 monad、DSL、VFS / ROM、hosting、標準 Core Provider を提供し、他の layer と
 組み合わせて AI Operating System distribution を構築する基盤になります。
 
-AIKernel には、公式 AIOS ディストリビューションである **AIKernel.Monolith** もあります。
-Monolith は 0.1.x 系 SDK の安定化後に、semantic runtime、capability graph、
-governance、providers、WASM、GPU backend、tools を統合する標準 AIOS として
-開発が開始されています。
+Linux x64 向けの [AIKernel.Monolith 0.0.0 プレビュー](https://aikernel.net/guides/0-4-0/monolith/) は、aik CLI 0.4.0 で公式の署名付きカタログから導入できます。
 
 ---
 
@@ -241,27 +238,25 @@ memory mapping、Kernel 内部構造、Capability 内部実装を再実装しま
 ### 1. パッケージのインストール
 
 ```bash
-dotnet add package AIKernel.Core --version 0.3.0.1
-dotnet add package AIKernel.Hosting --version 0.3.1.1
-dotnet add package AIKernel.Kernel --version 0.3.0.1
-dotnet add package AIKernel.Providers.MicrosoftAI --version 0.3.0.1
+dotnet add package AIKernel.Core --version 0.4.0
+dotnet add package AIKernel.Hosting --version 0.4.0
+dotnet add package AIKernel.Kernel --version 0.4.0
+dotnet add package AIKernel.Providers.MicrosoftAI --version 0.4.0
 ```
 
-`AIKernel.Providers.MicrosoftAI` は Provider repository の更新まで 0.1.3
-provider package line のまま扱います。0.1.3 Core 更新は Core、Hosting、
-Kernel、Common、TestKit、AIKernel.NET contract packages を中心とした更新です。
+Microsoft.Extensions.AI と接続するアプリには、`AIKernel.Providers.MicrosoftAI` 0.4.0 を追加します。
 
 関数型プリミティブや Contract Test helper を直接利用する場合:
 
 ```bash
-dotnet add package AIKernel.Common --version 0.3.0.1
-dotnet add package AIKernel.TestKit --version 0.3.0.1
+dotnet add package AIKernel.Common --version 0.4.0
+dotnet add package AIKernel.TestKit --version 0.4.0
 ```
 
-Windows x64 と Linux x64 では、`AIKernel.Kernel` 0.3.0.1 同梱の CUDA Driver を使います。実行時に必要なネイティブ依存は NVIDIA ドライバのみです。
+Windows x64 と Linux x64 では、`AIKernel.Kernel` 0.4.0 同梱の CUDA Driver を使います。実行時に必要なネイティブ依存は NVIDIA ドライバのみです。
 
 ```bash
-dotnet add package AIKernel.Kernel --version 0.3.0.1
+dotnet add package AIKernel.Kernel --version 0.4.0
 ```
 
 `AIKernel.Cuda13.0` は 0.1.3 までの旧 LibTorch 参照実装で、保守は終了しました。
@@ -272,19 +267,13 @@ CUDA を直接利用したい LLM / SLM 開発者向けの仮想メモリレイ�
 を参照してください。他の CUDA version、model runtime、Linux CUDA host では、
 CUDA Capability repository を fork して新しい Capability module を作成します。
 
-既存の Python language binding は CPU-only 既定で install できます。GPU integration は、
-対応する外部 Capability package を明示的に追加します。
+Python 3.10 以上の仮想環境で、次のコマンドを実行します。
 
 ```bash
-pip install aikernel-net
+python -m pip install aikernel-net==0.4.0
 ```
 
-base Python package は Windows / Linux 向けの CPU-only universal
-`py3-none-any` wheel として公開されています。0.1.3 CTG Core 更新では PyPI package を
-公開しません。既存の Python ホストは、Python release が別途予定されるまで、最新の
-公開済み `aikernel-net` distribution を利用してください。import package は
-`aikernel_net` です。PyPI の `aikernel` は別プロジェクトです。GPU / native runtime は
-明示的に追加する Capability install として扱います。
+基本の wheel は CPU 用です。`import aikernel_net` で読み込みます。CUDA Driver を使う場合は `python -m pip install "aikernel-net[gpu]==0.4.0"` を実行します。
 
 安定版 Python release は、Python release が明示的に予定された場合のみ PyPI に
 `aikernel-net` として公開します。開発 build は CI/CD 検証向けに使う場合がありますが、

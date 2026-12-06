@@ -1,6 +1,6 @@
 # AIKernel.NET Core
 
-Current packages include [Core 0.3.0.1](https://www.nuget.org/packages/AIKernel.Core/0.3.0.1), [Kernel 0.3.0.1](https://www.nuget.org/packages/AIKernel.Kernel/0.3.0.1), [Hosting 0.3.1.1](https://www.nuget.org/packages/AIKernel.Hosting/0.3.1.1), and [DenseModels 0.3.1](https://www.nuget.org/packages/AIKernel.Hosting.DenseModels/0.3.1). The Python binding is [aikernel-net 0.3.0.1](https://pypi.org/project/aikernel-net/0.3.0.1/).
+[Core](https://www.nuget.org/packages/AIKernel.Core/0.4.0), [Kernel](https://www.nuget.org/packages/AIKernel.Kernel/0.4.0), [Hosting](https://www.nuget.org/packages/AIKernel.Hosting/0.4.0), and [DenseModels](https://www.nuget.org/packages/AIKernel.Hosting.DenseModels/0.4.0) target .NET 11 in version 0.4.0. For Python, install [aikernel-net 0.4.0](https://pypi.org/project/aikernel-net/0.4.0/).
 
 CUDA Driver NuGet: [build, package, and verify](docs/development/cuda-driver-nuget.md).
 
@@ -22,10 +22,7 @@ AIKernel.Core is the kernel runtime layer of the AIOS SDK. It supplies the
 deterministic runtime, monads, DSL, VFS/ROM, hosting, and standard Core
 providers that other layers combine into an AI Operating System distribution.
 
-AIKernel also provides an official AIOS distribution, codenamed
-**AIKernel.Monolith**. Monolith has begun development as the standard AIOS that
-integrates semantic runtime, capability graph, governance, providers, WASM,
-GPU backends, and tools after the 0.1.x SDK line stabilizes.
+Install the [AIKernel.Monolith 0.0.0 preview for Linux x64](https://aikernel.net/en/guides/0-4-0/monolith/) from the official signed catalog using aik CLI 0.4.0.
 
 ---
 
@@ -288,25 +285,25 @@ For a focused package usage walkthrough, see the
 ### 1. Install Packages
 
 ```bash
-dotnet add package AIKernel.Core --version 0.3.0.1
-dotnet add package AIKernel.Hosting --version 0.3.1.1
-dotnet add package AIKernel.Kernel --version 0.3.0.1
-dotnet add package AIKernel.Providers.MicrosoftAI --version 0.3.0.1
+dotnet add package AIKernel.Core --version 0.4.0
+dotnet add package AIKernel.Hosting --version 0.4.0
+dotnet add package AIKernel.Kernel --version 0.4.0
+dotnet add package AIKernel.Providers.MicrosoftAI --version 0.4.0
 ```
 
-`AIKernel.Providers.MicrosoftAI` is installed from the synchronized 0.1.3 Provider package line. The 0.1.3 Core update remains centered`r`non Core, Hosting, Kernel, Common, TestKit, and the AIKernel.NET contract`r`npackages.
+Add `AIKernel.Providers.MicrosoftAI` 0.4.0 for applications that integrate with Microsoft.Extensions.AI.
 
 For direct use of functional primitives and contract testing helpers:
 
 ```bash
-dotnet add package AIKernel.Common --version 0.3.0.1
-dotnet add package AIKernel.TestKit --version 0.3.0.1
+dotnet add package AIKernel.Common --version 0.4.0
+dotnet add package AIKernel.TestKit --version 0.4.0
 ```
 
 For CUDA on Windows x64 and Linux x64, use the CUDA Driver bundled with `AIKernel.Kernel`. Its only native runtime prerequisite is the NVIDIA driver.
 
 ```bash
-dotnet add package AIKernel.Kernel --version 0.3.0.1
+dotnet add package AIKernel.Kernel --version 0.4.0
 ```
 
 `AIKernel.Cuda13.0` is the legacy LibTorch reference implementation through 0.1.3. Maintenance has ended.
@@ -316,18 +313,13 @@ LLM / SLM developers who need direct CUDA integration should read
 Other CUDA versions, model runtimes, or Linux CUDA hosts should fork the CUDA
 Capability repository and publish a separate Capability module.
 
-For the previously published Python language binding:
+Run the following command in a virtual environment with Python 3.10 or later.
 
 ```bash
-pip install aikernel-net
+python -m pip install aikernel-net==0.4.0
 ```
 
-The base Python package is a CPU-only universal `py3-none-any` wheel for
-Windows and Linux. The 0.1.3 CTG Core update publishes a synchronized PyPI wrapper;
-existing Python hosts should stay on the latest published `aikernel-net`
-distribution until a Python release is scheduled. Import it as `aikernel_net`.
-The PyPI package named `aikernel` is a different project. GPU/native runtimes
-remain explicit Capability installs.
+The base wheel uses the CPU. Import it as `aikernel_net`. To add CUDA Driver support, run `python -m pip install "aikernel-net[gpu]==0.4.0"`.
 
 Stable Python releases are published to PyPI as `aikernel-net` only when a
 Python release is explicitly scheduled. Development builds may be used for
